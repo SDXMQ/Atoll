@@ -1,0 +1,191 @@
+import { describe, it, expect } from 'vitest';
+import { calculateAABBDockSnap, Rect } from '../src/math/docking';
+
+describe('AABB Magnet Dock Snap Math (calculateAABBDockSnap)', () => {
+  const target: Rect = { x: 100, y: 100, width: 200, height: 100 };
+
+  describe('Threshold Boundaries & Proximity Detection', () => {
+    it('returns isSnapped: false when distance exceeds default threshold (28px)', () => {
+      const drag: Rect = { x: 100, y: 230, width: 200, height: 100 };
+      const result = calculateAABBDockSnap(drag, target, 28);
+
+      expect(result.isSnapped).toBe(false);
+      expect(result.snappedX).toBe(100);
+      expect(result.snappedY).toBe(230);
+      expect(result.side).toBeUndefined();
+      expect(result.guideline).toBeUndefined();
+    });
+
+    it('snaps when distance is exactly equal to threshold (28px boundary)', () => {
+      const drag: Rect = { x: 100, y: 228, width: 200, height: 100 };
+      const result = calculateAABBDockSnap(drag, target, 28);
+
+      expect(result.isSnapped).toBe(true);
+      expect(result.side).toBe('bottom');
+      expect(result.snappedY).toBe(200);
+    });
+
+    it('snaps when distance is strictly within threshold (< 28px)', () => {
+      const drag: Rect = { x: 100, y: 215, width: 200, height: 100 };
+      const result = calculateAABBDockSnap(drag, target, 28);
+
+      expect(result.isSnapped).toBe(true);
+      expect(result.side).toBe('bottom');
+      expect(result.snappedY).toBe(200);
+    });
+
+    it('respects a custom threshold argument', () => {
+      const drag: Rect = { x: 100, y: 215, width: 200, height: 100 };
+      const resultFail = calculateAABBDockSnap(drag, target, 10);
+      expect(resultFail.isSnapped).toBe(false);
+
+      const resultPass = calculateAABBDockSnap(drag, target, 20);
+      expect(resultPass.isSnapped).toBe(true);
+    });
+  });
+
+  describe('4-Directional Docking Sides', () => {
+    it('snaps to BOTTOM when approaching target bottom edge', () => {
+      const drag: Rect = { x: 100, y: 210, width: 200, height: 100 };
+      const result = calculateAABBDockSnap(drag, target);
+
+      expect(result.isSnapped).toBe(true);
+      expect(result.side).toBe('bottom');
+      expect(result.snappedY).toBe(target.y + target.height); // 200
+    });
+
+    it('snaps to TOP when approaching target top edge', () => {
+      const drag: Rect = { x: 100, y: -8, width: 200, height: 100 };
+      const result = calculateAABBDockSnap(drag, target);
+
+      expect(result.isSnapped).toBe(true);
+      expect(result.side).toBe('top');
+      expect(result.snappedY).toBe(target.y - drag.height); // 0
+    });
+
+    it('snaps to RIGHT when approaching target right edge', () => {
+      const drag: Rect = { x: 310, y: 100, width: 150, height: 100 };
+      const result = calculateAABBDockSnap(drag, target);
+
+      expect(result.isSnapped).toBe(true);
+      expect(result.side).toBe('right');
+      expect(result.snappedX).toBe(target.x + target.width); // 300
+    });
+
+    it('snaps to LEFT when approaching target left edge', () => {
+      const drag: Rect = { x: -60, y: 100, width: 150, height: 100 };
+      const result = calculateAABBDockSnap(drag, target);
+
+      expect(result.isSnapped).toBe(true);
+      expect(result.side).toBe('left');
+      expect(result.snappedX).toBe(target.x - drag.width); // -50
+    });
+  });
+
+  describe('Horizontal & Vertical Alignments (start, center, end)', () => {
+    it('snaps to START alignment on vertical docking', () => {
+      const drag: Rect = { x: 105, y: 210, width: 100, height: 100 };
+      const result = calculateAABBDockSnap(drag, target);
+
+      expect(result.isSnapped).toBe(true);
+      expect(result.side).toBe('bottom');
+      expect(result.alignment).toBe('start');
+      expect(result.snappedX).toBe(target.x); // 100
+      expect(result.snappedY).toBe(200);
+    });
+
+    it('snaps to CENTER alignment on vertical docking', () => {
+      const drag: Rect = { x: 135, y: 210, width: 120, height: 100 };
+      const result = calculateAABBDockSnap(drag, target);
+
+      expect(result.isSnapped).toBe(true);
+      expect(result.side).toBe('bottom');
+      expect(result.alignment).toBe('center');
+      expect(result.snappedX).toBe(target.x + (target.width - drag.width) / 2); // 140
+    });
+
+    it('snaps to END alignment on vertical docking', () => {
+      const drag: Rect = { x: 145, y: 210, width: 150, height: 100 };
+      const result = calculateAABBDockSnap(drag, target);
+
+      expect(result.isSnapped).toBe(true);
+      expect(result.side).toBe('bottom');
+      expect(result.alignment).toBe('end');
+      expect(result.snappedX).toBe(target.x + target.width - drag.width); // 150
+    });
+
+    it('retains drag X when overlapping horizontally but no alignment matches', () => {
+      const drag: Rect = { x: 140, y: 210, width: 220, height: 100 };
+      const result = calculateAABBDockSnap(drag, target);
+
+      expect(result.isSnapped).toBe(true);
+      expect(result.side).toBe('bottom');
+      expect(result.alignment).toBeUndefined();
+      expect(result.snappedX).toBe(140);
+    });
+
+    it('snaps to START alignment on horizontal right docking', () => {
+      const drag: Rect = { x: 310, y: 105, width: 100, height: 40 };
+      const result = calculateAABBDockSnap(drag, target);
+
+      expect(result.isSnapped).toBe(true);
+      expect(result.side).toBe('right');
+      expect(result.alignment).toBe('start');
+      expect(result.snappedY).toBe(target.y); // 100
+    });
+
+    it('snaps to CENTER alignment on horizontal left docking', () => {
+      const drag: Rect = { x: -70, y: 124, width: 150, height: 60 };
+      const result = calculateAABBDockSnap(drag, target);
+
+      expect(result.isSnapped).toBe(true);
+      expect(result.side).toBe('left');
+      expect(result.alignment).toBe('center');
+      expect(result.snappedY).toBe(target.y + (target.height - drag.height) / 2); // 120
+    });
+  });
+
+  describe('Lime Guideline Coordinates', () => {
+    it('generates horizontal guideline for bottom docking with 12px extensions', () => {
+      const drag: Rect = { x: 100, y: 210, width: 200, height: 100 };
+      const result = calculateAABBDockSnap(drag, target);
+
+      expect(result.guideline).toBeDefined();
+      expect(result.guideline?.y1).toBe(200);
+      expect(result.guideline?.y2).toBe(200);
+      expect(result.guideline?.x1).toBe(100 - 12); // 88
+      expect(result.guideline?.x2).toBe(300 + 12); // 312
+    });
+
+    it('generates vertical guideline for right docking with 12px extensions', () => {
+      const drag: Rect = { x: 310, y: 100, width: 100, height: 100 };
+      const result = calculateAABBDockSnap(drag, target);
+
+      expect(result.guideline).toBeDefined();
+      expect(result.guideline?.x1).toBe(300);
+      expect(result.guideline?.x2).toBe(300);
+      expect(result.guideline?.y1).toBe(100 - 12); // 88
+      expect(result.guideline?.y2).toBe(200 + 12); // 212
+    });
+  });
+
+  describe('Arbitration & Boundary Edge Cases', () => {
+    it('does not dock vertically if horizontal projection is disjoint (> threshold)', () => {
+      const drag: Rect = { x: 400, y: 210, width: 100, height: 100 };
+      const result = calculateAABBDockSnap(drag, target);
+
+      expect(result.isSnapped).toBe(false);
+    });
+
+    it('works correctly in negative coordinate spaces', () => {
+      const negTarget: Rect = { x: -300, y: -200, width: 100, height: 80 };
+      const negDrag: Rect = { x: -305, y: -110, width: 100, height: 80 };
+      const result = calculateAABBDockSnap(negDrag, negTarget);
+
+      expect(result.isSnapped).toBe(true);
+      expect(result.side).toBe('bottom');
+      expect(result.snappedX).toBe(-300);
+      expect(result.snappedY).toBe(-120);
+    });
+  });
+});

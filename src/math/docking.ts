@@ -1,0 +1,318 @@
+/**
+ * src/math/docking.ts
+ * Pure TypeScript module for AABB Magnet Docking & Alignment Calculations.
+ */
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type DockSide = 'top' | 'bottom' | 'left' | 'right';
+export type Alignment = 'start' | 'center' | 'end';
+
+export interface DockSnapResult {
+  isSnapped: boolean;
+  snappedX: number;
+  snappedY: number;
+  side?: DockSide;
+  alignment?: Alignment;
+  guideline?: {
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  };
+}
+
+interface CandidateSnap {
+  side: DockSide;
+  snappedX: number;
+  snappedY: number;
+  alignment?: Alignment;
+  primaryDistance: number;
+  secondaryDistance: number;
+  guideline: {
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  };
+}
+
+/**
+ * Calculates AABB magnet dock snapping between a dragged rectangle and a static target rectangle.
+ * Evaluates 4 docking sides (bottom, top, right, left) and 3 alignment points (start, center, end).
+ *
+ * @param dragRect - The moving rectangle being dragged
+ * @param targetRect - The static target rectangle to dock onto
+ * @param threshold - The magnetic snap distance threshold in pixels (default: 28)
+ * @returns DockSnapResult with snap status, snapped coordinates, dock side, alignment, and guideline
+ */
+export function calculateAABBDockSnap(
+  dragRect: Rect,
+  targetRect: Rect,
+  threshold: number = 28
+): DockSnapResult {
+  const candidates: CandidateSnap[] = [];
+
+  // =========================================================================
+  // 1. Vertical Docking: BOTTOM (dragRect docks below targetRect)
+  // =========================================================================
+  const bottomDist = Math.abs(dragRect.y - (targetRect.y + targetRect.height));
+  // Secondary projection condition: Horizontal overlap or proximity
+  const horizontalOverlapBottom =
+    Math.max(dragRect.x, targetRect.x) <=
+    Math.min(dragRect.x + dragRect.width, targetRect.x + targetRect.width) + threshold;
+
+  if (bottomDist <= threshold && horizontalOverlapBottom) {
+    const snappedY = targetRect.y + targetRect.height;
+    const { snappedX, alignment, secondaryDistance } = computeHorizontalAlignment(
+      dragRect,
+      targetRect,
+      threshold
+    );
+
+    candidates.push({
+      side: 'bottom',
+      snappedX,
+      snappedY,
+      alignment,
+      primaryDistance: bottomDist,
+      secondaryDistance,
+      guideline: {
+        x1: Math.min(snappedX, targetRect.x) - 12,
+        y1: snappedY,
+        x2: Math.max(snappedX + dragRect.width, targetRect.x + targetRect.width) + 12,
+        y2: snappedY,
+      },
+    });
+  }
+
+  // =========================================================================
+  // 2. Vertical Docking: TOP (dragRect docks above targetRect)
+  // =========================================================================
+  const topDist = Math.abs(dragRect.y + dragRect.height - targetRect.y);
+  const horizontalOverlapTop =
+    Math.max(dragRect.x, targetRect.x) <=
+    Math.min(dragRect.x + dragRect.width, targetRect.x + targetRect.width) + threshold;
+
+  if (topDist <= threshold && horizontalOverlapTop) {
+    const snappedY = targetRect.y - dragRect.height;
+    const { snappedX, alignment, secondaryDistance } = computeHorizontalAlignment(
+      dragRect,
+      targetRect,
+      threshold
+    );
+
+    candidates.push({
+      side: 'top',
+      snappedX,
+      snappedY,
+      alignment,
+      primaryDistance: topDist,
+      secondaryDistance,
+      guideline: {
+        x1: Math.min(snappedX, targetRect.x) - 12,
+        y1: targetRect.y,
+        x2: Math.max(snappedX + dragRect.width, targetRect.x + targetRect.width) + 12,
+        y2: targetRect.y,
+      },
+    });
+  }
+
+  // =========================================================================
+  // 3. Horizontal Docking: RIGHT (dragRect docks to the right of targetRect)
+  // =========================================================================
+  const rightDist = Math.abs(dragRect.x - (targetRect.x + targetRect.width));
+  const verticalOverlapRight =
+    Math.max(dragRect.y, targetRect.y) <=
+    Math.min(dragRect.y + dragRect.height, targetRect.y + targetRect.height) + threshold;
+
+  if (rightDist <= threshold && verticalOverlapRight) {
+    const snappedX = targetRect.x + targetRect.width;
+    const { snappedY, alignment, secondaryDistance } = computeVerticalAlignment(
+      dragRect,
+      targetRect,
+      threshold
+    );
+
+    candidates.push({
+      side: 'right',
+      snappedX,
+      snappedY,
+      alignment,
+      primaryDistance: rightDist,
+      secondaryDistance,
+      guideline: {
+        x1: snappedX,
+        y1: Math.min(snappedY, targetRect.y) - 12,
+        x2: snappedX,
+        y2: Math.max(snappedY + dragRect.height, targetRect.y + targetRect.height) + 12,
+      },
+    });
+  }
+
+  // =========================================================================
+  // 4. Horizontal Docking: LEFT (dragRect docks to the left of targetRect)
+  // =========================================================================
+  const leftDist = Math.abs(dragRect.x + dragRect.width - targetRect.x);
+  const verticalOverlapLeft =
+    Math.max(dragRect.y, targetRect.y) <=
+    Math.min(dragRect.y + dragRect.height, targetRect.y + targetRect.height) + threshold;
+
+  if (leftDist <= threshold && verticalOverlapLeft) {
+    const snappedX = targetRect.x - dragRect.width;
+    const { snappedY, alignment, secondaryDistance } = computeVerticalAlignment(
+      dragRect,
+      targetRect,
+      threshold
+    );
+
+    candidates.push({
+      side: 'left',
+      snappedX,
+      snappedY,
+      alignment,
+      primaryDistance: leftDist,
+      secondaryDistance,
+      guideline: {
+        x1: targetRect.x,
+        y1: Math.min(snappedY, targetRect.y) - 12,
+        x2: targetRect.x,
+        y2: Math.max(snappedY + dragRect.height, targetRect.y + targetRect.height) + 12,
+      },
+    });
+  }
+
+  // =========================================================================
+  // Arbitration: Choose candidate with lowest cost: primary + 0.35 * secondary
+  // =========================================================================
+  if (candidates.length === 0) {
+    return {
+      isSnapped: false,
+      snappedX: dragRect.x,
+      snappedY: dragRect.y,
+    };
+  }
+
+  // Stable sort: lowest score first; if tied, preserve preference (bottom > top > right > left)
+  candidates.sort((a, b) => {
+    const scoreA = a.primaryDistance + 0.35 * a.secondaryDistance;
+    const scoreB = b.primaryDistance + 0.35 * b.secondaryDistance;
+    return scoreA - scoreB;
+  });
+
+  const best = candidates[0];
+
+  return {
+    isSnapped: true,
+    snappedX: best.snappedX,
+    snappedY: best.snappedY,
+    side: best.side,
+    alignment: best.alignment,
+    guideline: best.guideline,
+  };
+}
+
+/**
+ * Computes horizontal alignment (start, center, end) when docking vertically.
+ */
+function computeHorizontalAlignment(
+  dragRect: Rect,
+  targetRect: Rect,
+  threshold: number
+): { snappedX: number; alignment?: Alignment; secondaryDistance: number } {
+  const startDist = Math.abs(dragRect.x - targetRect.x);
+  const dragCenterX = dragRect.x + dragRect.width / 2;
+  const targetCenterX = targetRect.x + targetRect.width / 2;
+  const centerDist = Math.abs(dragCenterX - targetCenterX);
+  const endDist = Math.abs(dragRect.x + dragRect.width - (targetRect.x + targetRect.width));
+
+  const aligns: { alignment: Alignment; snappedX: number; distance: number }[] = [];
+
+  if (startDist <= threshold) {
+    aligns.push({ alignment: 'start', snappedX: targetRect.x, distance: startDist });
+  }
+  if (centerDist <= threshold) {
+    aligns.push({
+      alignment: 'center',
+      snappedX: targetRect.x + (targetRect.width - dragRect.width) / 2,
+      distance: centerDist,
+    });
+  }
+  if (endDist <= threshold) {
+    aligns.push({
+      alignment: 'end',
+      snappedX: targetRect.x + targetRect.width - dragRect.width,
+      distance: endDist,
+    });
+  }
+
+  if (aligns.length === 0) {
+    return {
+      snappedX: dragRect.x,
+      alignment: undefined,
+      secondaryDistance: 0,
+    };
+  }
+
+  aligns.sort((a, b) => a.distance - b.distance);
+  return {
+    snappedX: aligns[0].snappedX,
+    alignment: aligns[0].alignment,
+    secondaryDistance: aligns[0].distance,
+  };
+}
+
+/**
+ * Computes vertical alignment (start, center, end) when docking horizontally.
+ */
+function computeVerticalAlignment(
+  dragRect: Rect,
+  targetRect: Rect,
+  threshold: number
+): { snappedY: number; alignment?: Alignment; secondaryDistance: number } {
+  const startDist = Math.abs(dragRect.y - targetRect.y);
+  const dragCenterY = dragRect.y + dragRect.height / 2;
+  const targetCenterY = targetRect.y + targetRect.height / 2;
+  const centerDist = Math.abs(dragCenterY - targetCenterY);
+  const endDist = Math.abs(dragRect.y + dragRect.height - (targetRect.y + targetRect.height));
+
+  const aligns: { alignment: Alignment; snappedY: number; distance: number }[] = [];
+
+  if (startDist <= threshold) {
+    aligns.push({ alignment: 'start', snappedY: targetRect.y, distance: startDist });
+  }
+  if (centerDist <= threshold) {
+    aligns.push({
+      alignment: 'center',
+      snappedY: targetRect.y + (targetRect.height - dragRect.height) / 2,
+      distance: centerDist,
+    });
+  }
+  if (endDist <= threshold) {
+    aligns.push({
+      alignment: 'end',
+      snappedY: targetRect.y + targetRect.height - dragRect.height,
+      distance: endDist,
+    });
+  }
+
+  if (aligns.length === 0) {
+    return {
+      snappedY: dragRect.y,
+      alignment: undefined,
+      secondaryDistance: 0,
+    };
+  }
+
+  aligns.sort((a, b) => a.distance - b.distance);
+  return {
+    snappedY: aligns[0].snappedY,
+    alignment: aligns[0].alignment,
+    secondaryDistance: aligns[0].distance,
+  };
+}

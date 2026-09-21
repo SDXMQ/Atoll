@@ -1,0 +1,470 @@
+/**
+ * Project Atoll - AtollStore Global State Engine
+ * Authoritative source: ORIGINAL_REQUEST.md & PROJECT.md
+ */
+
+import {
+  AtollState,
+  AtollNode,
+  AtollEdge,
+  Point,
+  Viewport,
+} from './types';
+
+export class AtollStore {
+  private state: AtollState;
+  private listeners: Array<(state: AtollState) => void> = [];
+  private subcanvasParentMap: Map<string, string | null> = new Map();
+
+  constructor(initialState?: Partial<AtollState>) {
+    this.state = {
+      currentSubcanvasId: null,
+      nodes: {},
+      edges: {},
+      stacks: {},
+      vault: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+      subcanvases: {},
+      ...initialState,
+    };
+
+    if (initialState?.subcanvases) {
+      for (const [id, sub] of Object.entries(initialState.subcanvases)) {
+        this.subcanvasParentMap.set(id, sub.parentSubcanvasId);
+      }
+    }
+  }
+
+  /**
+   * Returns a snapshot copy of the current state tree.
+   */
+  getState(): AtollState {
+    return { ...this.state };
+  }
+
+  /**
+   * Adds or overwrites a node in the active state tree.
+   * If node.subcanvasId is omitted and store is inside a subcanvas, assigns active subcanvasId.
+   */
+  addNode(node: AtollNode): void {
+    const subcanvasId =
+      node.subcanvasId !== undefined
+        ? node.subcanvasId
+        : (this.state.currentSubcanvasId ?? undefined);
+
+    const newNode: AtollNode = {
+      ...node,
+      subcanvasId,
+    };
+
+    this.state.nodes = {
+      ...this.state.nodes,
+      [node.id]: newNode,
+    };
+
+    if (subcanvasId && this.state.subcanvases?.[subcanvasId]) {
+      const sub = this.state.subcanvases[subcanvasId];
+      if (!sub.nodeIds.includes(node.id)) {
+        this.state.subcanvases = {
+          ...this.state.subcanvases,
+          [subcanvasId]: {
+            ...sub,
+            nodeIds: [...sub.nodeIds, node.id],
+          },
+        };
+      }
+    }
+
+    this.notify();
+  }
+
+  /**
+   * Removes a node and triggers cascading edge deletion.
+   * Cleans up stack membership and repacks remaining tiers if necessary.
+   */
+  removeNode(nodeId: string): void {
+    if (!this.state.nodes[nodeId]) {
+      return; // Safe no-op for non-existent node
+    }
+
+    const nextNodes = { ...this.state.nodes };
+    const targetNode = nextNodes[nodeId];
+    delete nextNodes[nodeId];
+    this.state.nodes = nextNodes;
+
+    // 1. Cascading edge cleanup
+    const nextEdges: Record<string, AtollEdge> = {};
+    for (const [id, edge] of Object.entries(this.state.edges)) {
+      const isSource = edge.sourceNodeId === nodeId || edge.fromNodeId === nodeId;
+      const isTarget = edge.targetNodeId === nodeId || edge.toNodeId === nodeId;
+      if (!isSource && !isTarget) {
+        nextEdges[id] = edge;
+      }
+    }
+    this.state.edges = nextEdges;
+
+    // 2. Stack cleanup & repack
+    if (targetNode?.stackId || Object.values(this.state.stacks).some((s) => s.nodeIds.includes(nodeId))) {
+      const nextStacks = { ...this.state.stacks };
+      for (const [stkId, stk] of Object.entries(nextStacks)) {
+        if (stk.nodeIds.includes(nodeId)) {
+          const remainingIds = stk.nodeIds.filter((id) => id !== nodeId);
+          if (remainingIds.length <= 1) {
+            delete nextStacks[stkId];
+            if (remainingIds.length === 1 && this.state.nodes[remainingIds[0]]) {
+              this.state.nodes = {
+                ...this.state.nodes,
+                [remainingIds[0]]: {
+                  ...this.state.nodes[remainingIds[0]],
+                  stackId: undefined,
+                },
+              };
+            }
+          } else {
+            nextStacks[stkId] = { ...stk, nodeIds: remainingIds };
+            let currentY = stk.y ?? (this.state.nodes[remainingIds[0]]?.y ?? 0);
+            const stackX = stk.x ?? (this.state.nodes[remainingIds[0]]?.x ?? 0);
+            for (const remId of remainingIds) {
+              const remNode = this.state.nodes[remId];
+              if (remNode) {
+                this.state.nodes = {
+                  ...this.state.nodes,
+                  [remId]: { ...remNode, x: stackX, y: currentY, stackId: stkId },
+                };
+                currentY += remNode.height;
+              }
+            }
+          }
+        }
+      }
+      this.state.stacks = nextStacks;
+    }
+
+    // 3. Subcanvas nodeIds cleanup
+    if (this.state.subcanvases) {
+      for (const [subId, sub] of Object.entries(this.state.subcanvases)) {
+        if (sub.nodeIds.includes(nodeId)) {
+          this.state.subcanvases = {
+            ...this.state.subcanvases,
+            [subId]: {
+              ...sub,
+              nodeIds: sub.nodeIds.filter((id) => id !== nodeId),
+            },
+          };
+        }
+      }
+    }
+
+    this.notify();
+  }
+
+  /**
+   * Updates only node position (x, y) immutably without mutating other attributes.
+   */
+  updateNodePosition(nodeId: string, x: number, y: number): void {
+    const node = this.state.nodes[nodeId];
+    if (!node) return;
+
+    this.state.nodes = {
+      ...this.state.nodes,
+      [nodeId]: { ...node, x, y },
+    };
+
+    if (node.stackId && this.state.stacks[node.stackId]) {
+      const stack = this.state.stacks[node.stackId];
+      if (stack.nodeIds[0] === nodeId) {
+        this.state.stacks = {
+          ...this.state.stacks,
+          [node.stackId]: { ...stack, x, y },
+        };
+      }
+    }
+
+    this.notify();
+  }
+
+  /**
+   * Adds an edge with bidirectional field normalization (source/target <-> from/to).
+   */
+  addEdge(edge: AtollEdge): void {
+    const sourceId = edge.sourceNodeId ?? edge.fromNodeId ?? '';
+    const sourceP = edge.sourcePort ?? edge.fromPort ?? 'right';
+    const targetId = edge.targetNodeId ?? edge.toNodeId ?? '';
+    const targetP = edge.targetPort ?? edge.toPort ?? 'left';
+
+    const normalizedEdge: AtollEdge = {
+      ...edge,
+      sourceNodeId: sourceId,
+      sourcePort: sourceP,
+      targetNodeId: targetId,
+      targetPort: targetP,
+      fromNodeId: edge.fromNodeId ?? sourceId,
+      fromPort: edge.fromPort ?? sourceP,
+      toNodeId: edge.toNodeId ?? targetId,
+      toPort: edge.toPort ?? targetP,
+      subcanvasId:
+        edge.subcanvasId !== undefined
+          ? edge.subcanvasId
+          : (this.state.currentSubcanvasId ?? null),
+    };
+
+    this.state.edges = {
+      ...this.state.edges,
+      [edge.id]: normalizedEdge,
+    };
+    this.notify();
+  }
+
+  /**
+   * Removes an edge by ID. Safe no-op if not found.
+   */
+  removeEdge(edgeId: string): void {
+    if (!this.state.edges[edgeId]) return;
+
+    const nextEdges = { ...this.state.edges };
+    delete nextEdges[edgeId];
+    this.state.edges = nextEdges;
+    this.notify();
+  }
+
+  /**
+   * Combines ordered node IDs into a compound vertical stack.
+   */
+  combineToStack(stackId: string, nodeIds: string[]): void {
+    if (!nodeIds || nodeIds.length === 0) {
+      this.state.stacks = {
+        ...this.state.stacks,
+        [stackId]: { id: stackId, nodeIds: [] },
+      };
+      this.notify();
+      return;
+    }
+
+    const firstNode = this.state.nodes[nodeIds[0]];
+    const startX = firstNode ? firstNode.x : 0;
+    const startY = firstNode ? firstNode.y : 0;
+
+    let currentY = startY;
+    const nextNodes = { ...this.state.nodes };
+
+    for (const id of nodeIds) {
+      const node = nextNodes[id];
+      if (node) {
+        nextNodes[id] = {
+          ...node,
+          x: startX,
+          y: currentY,
+          stackId,
+        };
+        currentY += node.height;
+      }
+    }
+    this.state.nodes = nextNodes;
+
+    this.state.stacks = {
+      ...this.state.stacks,
+      [stackId]: {
+        id: stackId,
+        nodeIds: [...nodeIds],
+        x: startX,
+        y: startY,
+      },
+    };
+    this.notify();
+  }
+
+  /**
+   * Detaches a node from a stack to a new position.
+   * Auto-dissolves stack if <= 1 node remains; repacks vertically if > 1 remain.
+   */
+  detachFromStack(stackId: string, nodeId: string, newPosition: Point): void {
+    const stack = this.state.stacks[stackId];
+    if (!stack) return;
+
+    const remainingIds = stack.nodeIds.filter((id) => id !== nodeId);
+    const nextStacks = { ...this.state.stacks };
+    const nextNodes = { ...this.state.nodes };
+
+    if (nextNodes[nodeId]) {
+      nextNodes[nodeId] = {
+        ...nextNodes[nodeId],
+        x: newPosition.x,
+        y: newPosition.y,
+        stackId: undefined,
+      };
+    }
+
+    if (remainingIds.length <= 1) {
+      delete nextStacks[stackId];
+      if (remainingIds.length === 1 && nextNodes[remainingIds[0]]) {
+        nextNodes[remainingIds[0]] = {
+          ...nextNodes[remainingIds[0]],
+          stackId: undefined,
+        };
+      }
+    } else {
+      let currentY = stack.y ?? (nextNodes[remainingIds[0]]?.y ?? 0);
+      const stackX = stack.x ?? (nextNodes[remainingIds[0]]?.x ?? 0);
+
+      for (const id of remainingIds) {
+        const n = nextNodes[id];
+        if (n) {
+          nextNodes[id] = {
+            ...n,
+            x: stackX,
+            y: currentY,
+            stackId,
+          };
+          currentY += n.height;
+        }
+      }
+
+      nextStacks[stackId] = {
+        ...stack,
+        nodeIds: remainingIds,
+        x: stackX,
+        y: stack.y ?? (nextNodes[remainingIds[0]]?.y ?? 0),
+      };
+    }
+
+    this.state.nodes = nextNodes;
+    this.state.stacks = nextStacks;
+    this.notify();
+  }
+
+  /**
+   * Drills down into target subcanvas workspace.
+   */
+  enterSubcanvas(subcanvasId: string): void {
+    if (!this.subcanvasParentMap.has(subcanvasId)) {
+      this.subcanvasParentMap.set(subcanvasId, this.state.currentSubcanvasId);
+    }
+    this.state.currentSubcanvasId = subcanvasId;
+    this.notify();
+  }
+
+  /**
+   * Navigates back to parent subcanvas (or root null).
+   */
+  exitToParentSubcanvas(): void {
+    if (this.state.currentSubcanvasId === null) {
+      return;
+    }
+    const current = this.state.currentSubcanvasId;
+    const parent =
+      this.state.subcanvases?.[current]?.parentSubcanvasId ??
+      this.subcanvasParentMap.get(current) ??
+      null;
+
+    this.state.currentSubcanvasId = parent;
+    this.notify();
+  }
+
+  /**
+   * Ejects a child card from subcanvas bubble up to parent canvas context.
+   */
+  ejectNodeToParent(nodeId: string): void {
+    const node = this.state.nodes[nodeId];
+    if (!node || !node.subcanvasId) {
+      return; // Safe no-op if node does not exist or is already at root
+    }
+
+    const currentSubId = node.subcanvasId;
+    const parentSubId =
+      this.state.subcanvases?.[currentSubId]?.parentSubcanvasId ??
+      this.subcanvasParentMap.get(currentSubId) ??
+      null;
+
+    this.state.nodes = {
+      ...this.state.nodes,
+      [nodeId]: {
+        ...node,
+        subcanvasId: parentSubId ?? undefined,
+        parentSubcanvasId: null,
+      },
+    };
+    this.notify();
+  }
+
+  /**
+   * Stashes card into vault drawer and cascades edge deletion.
+   */
+  stashToVault(nodeId: string): void {
+    const node = this.state.nodes[nodeId];
+    if (!node) return;
+
+    this.removeNode(nodeId);
+    this.state.vault = [...this.state.vault, node];
+    this.notify();
+  }
+
+  /**
+   * Restores stashed card from vault back onto active canvas at drop coordinates.
+   */
+  restoreFromVault(nodeId: string, targetPosition: Point): void {
+    const idx = this.state.vault.findIndex((n) => n.id === nodeId);
+    if (idx === -1) return;
+
+    const node = this.state.vault[idx];
+    this.state.vault = this.state.vault.filter((_, i) => i !== idx);
+
+    this.addNode({
+      ...node,
+      x: targetPosition.x,
+      y: targetPosition.y,
+      subcanvasId: this.state.currentSubcanvasId ?? undefined,
+      stackId: undefined,
+    });
+  }
+
+  /**
+   * Updates camera viewport position and zoom level.
+   * Supports both setViewport(x, y, zoom) and setViewport({ x, y, zoom }).
+   */
+  setViewport(x: number, y: number, zoom: number): void;
+  setViewport(viewport: Viewport): void;
+  setViewport(viewportOrX: Viewport | number, y?: number, zoom?: number): void {
+    if (typeof viewportOrX === 'object' && viewportOrX !== null) {
+      this.state.viewport = {
+        x: viewportOrX.x,
+        y: viewportOrX.y,
+        zoom: viewportOrX.zoom,
+      };
+    } else if (
+      typeof viewportOrX === 'number' &&
+      typeof y === 'number' &&
+      typeof zoom === 'number'
+    ) {
+      this.state.viewport = { x: viewportOrX, y, zoom };
+    }
+    this.notify();
+  }
+
+  /**
+   * Partially updates camera viewport.
+   */
+  updateViewport(partial: Partial<Viewport>): void {
+    this.state.viewport = {
+      ...this.state.viewport,
+      ...partial,
+    };
+    this.notify();
+  }
+
+  /**
+   * Subscribes a listener to state changes. Returns an unsubscribe callback.
+   */
+  subscribe(listener: (state: AtollState) => void): () => void {
+    this.listeners.push(listener);
+    return () => {
+      this.listeners = this.listeners.filter((l) => l !== listener);
+    };
+  }
+
+  private notify(): void {
+    const currentState = this.getState();
+    for (const listener of this.listeners) {
+      listener(currentState);
+    }
+  }
+}
