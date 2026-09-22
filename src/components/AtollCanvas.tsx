@@ -16,9 +16,19 @@ import { CustomNode } from './CustomNode';
 import { calculateAABBDockSnap, Rect } from '../math/docking';
 import { PortPosition } from '../state/types';
 
-function SnapPreviewNode() {
+function SnapPreviewNode({ data }: any) {
   return (
-    <div className="w-full h-full rounded-[3px] border-2 border-dashed border-[#526D82] bg-[#9DB2BF]/30 pointer-events-none transition-all duration-75 shadow-xs" />
+    <div
+      className="w-full h-full rounded-[3px] border-2 border-dashed border-[#27374D] bg-[#9DB2BF]/50 pointer-events-none transition-all duration-75 shadow-md flex items-center justify-center select-none"
+      style={{
+        width: data?.width || 260,
+        height: data?.height || 140,
+      }}
+    >
+      <div className="bg-white/95 border border-[#526D82] text-[#27374D] text-[10px] font-mono font-bold px-2 py-0.5 rounded-[2px] shadow-xs">
+        스냅 결합
+      </div>
+    </div>
   );
 }
 
@@ -190,7 +200,7 @@ export function AtollCanvas() {
           height: (otherNode.style?.height as number) || (otherNode.data?.height as number) || 140,
         };
 
-        const snap = calculateAABBDockSnap(dragRect, targetRect, 32);
+        const snap = calculateAABBDockSnap(dragRect, targetRect, 48);
         if (snap.isSnapped) {
           let sourcePort: PortPosition = 'left';
           let targetPort: PortPosition = 'right';
@@ -293,11 +303,11 @@ export function AtollCanvas() {
       id: '__snap_preview__',
       type: 'snapPreview',
       position: { x: snapPreview.x, y: snapPreview.y },
-      style: { width: snapPreview.width, height: snapPreview.height },
+      data: { width: snapPreview.width, height: snapPreview.height },
+      style: { width: snapPreview.width, height: snapPreview.height, pointerEvents: 'none' },
       selectable: false,
       draggable: false,
-      data: {},
-      zIndex: -1,
+      zIndex: 1000,
     };
     return [...nodes, ghostNode];
   }, [nodes, snapPreview]);
