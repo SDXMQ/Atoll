@@ -11,6 +11,7 @@ import {
 import { useAtollStoreInstance } from '../hooks/useAtollStore';
 import { Button } from './ui/button';
 import { Kbd } from './ui/kbd';
+import { getCurrentViewportCenter } from '../utils/canvasViewport';
 import { toast } from 'sonner';
 
 interface LandingCaptureProps {
@@ -39,8 +40,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
       return;
     }
 
-    const centerX = window.innerWidth > 900 ? window.innerWidth / 2 - 140 : 250;
-    const centerY = window.innerHeight > 600 ? window.innerHeight / 2 - 100 : 200;
+    const { x: centerX, y: centerY } = getCurrentViewportCenter(20);
 
     let nodeType: any = 'memo';
     let title = textToUse || '새 아이디어';

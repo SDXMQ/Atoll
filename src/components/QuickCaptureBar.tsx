@@ -11,6 +11,7 @@ import {
   FileUp,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { getCurrentViewportCenter } from '../utils/canvasViewport';
 import { toast } from 'sonner';
 import { Kbd } from './ui/kbd';
 
@@ -60,8 +61,7 @@ export function QuickCaptureBar({
     if (!titleToUse) return;
 
     const typeToUse = forcedType || selectedType;
-    const x = window.innerWidth / 2 - 120 + (Math.random() * 60 - 30);
-    const y = window.innerHeight / 2 - 60 + (Math.random() * 60 - 30);
+    const { x, y } = getCurrentViewportCenter(30);
 
     store.addNode({
       id: `block-${Date.now()}`,

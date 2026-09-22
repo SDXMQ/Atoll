@@ -19,6 +19,7 @@ import { CustomNode } from './CustomNode';
 import { RemovableEdge } from './RemovableEdge';
 import { calculate4WayCenterSnap, areRectsDocked, rerouteEdgesOnDock, Rect } from '../math/docking';
 import { PortPosition } from '../state/types';
+import { setGlobalFlowInstance } from '../utils/canvasViewport';
 
 const nodeTypes = {
   default: CustomNode,
@@ -442,6 +443,7 @@ export function AtollCanvas() {
         }}
         onInit={(instance) => {
           reactFlowInstance.current = instance;
+          setGlobalFlowInstance(instance);
           const currentKey = store.currentSubcanvasId ?? '__root__';
           const cached = viewportCache.current[currentKey];
           if (cached) {

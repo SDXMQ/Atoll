@@ -18,6 +18,7 @@ import { Badge } from './ui/badge';
 import { Separator } from './ui/separator';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from './ui/tooltip';
 import { ShortcutsModal } from './ShortcutsModal';
+import { getCurrentViewportCenter } from '../utils/canvasViewport';
 import { toast } from 'sonner';
 
 interface TopNavbarProps {
@@ -77,8 +78,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
   };
 
   const handleAddNode = (type: 'memo' | 'code' | 'preview') => {
-    const x = window.innerWidth / 2 - 120 + (Math.random() * 80 - 40);
-    const y = window.innerHeight / 2 - 60 + (Math.random() * 80 - 40);
+    const { x, y } = getCurrentViewportCenter(40);
 
     const defaultTitle =
       type === 'memo'
