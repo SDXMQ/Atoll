@@ -219,6 +219,7 @@ export function calculateAABBDockSnap(
 
 /**
  * Computes horizontal alignment (start, center, end) when docking vertically.
+ * Clamps coordinates to target boundary when disjoint so blocks never float in mid-air.
  */
 function computeHorizontalAlignment(
   dragRect: Rect,
@@ -252,10 +253,20 @@ function computeHorizontalAlignment(
   }
 
   if (aligns.length === 0) {
+    let clampedX = dragRect.x;
+    const minOverlap = Math.min(dragRect.width, 24);
+    // If completely disjoint to the right, clamp to maintain contact with targetRect right edge
+    if (dragRect.x >= targetRect.x + targetRect.width) {
+      clampedX = targetRect.x + targetRect.width - minOverlap;
+    } else if (dragRect.x + dragRect.width <= targetRect.x) {
+      // If completely disjoint to the left, clamp to maintain contact with targetRect left edge
+      clampedX = targetRect.x - dragRect.width + minOverlap;
+    }
+
     return {
-      snappedX: dragRect.x,
+      snappedX: clampedX,
       alignment: undefined,
-      secondaryDistance: 0,
+      secondaryDistance: Math.abs(clampedX - dragRect.x),
     };
   }
 
@@ -269,6 +280,7 @@ function computeHorizontalAlignment(
 
 /**
  * Computes vertical alignment (start, center, end) when docking horizontally.
+ * Clamps coordinates to target boundary when disjoint so blocks never float in mid-air.
  */
 function computeVerticalAlignment(
   dragRect: Rect,
@@ -302,10 +314,20 @@ function computeVerticalAlignment(
   }
 
   if (aligns.length === 0) {
+    let clampedY = dragRect.y;
+    const minOverlap = Math.min(dragRect.height, 24);
+    // If completely disjoint to the bottom, clamp to maintain contact with targetRect bottom edge
+    if (dragRect.y >= targetRect.y + targetRect.height) {
+      clampedY = targetRect.y + targetRect.height - minOverlap;
+    } else if (dragRect.y + dragRect.height <= targetRect.y) {
+      // If completely disjoint to the top, clamp to maintain contact with targetRect top edge
+      clampedY = targetRect.y - dragRect.height + minOverlap;
+    }
+
     return {
-      snappedY: dragRect.y,
+      snappedY: clampedY,
       alignment: undefined,
-      secondaryDistance: 0,
+      secondaryDistance: Math.abs(clampedY - dragRect.y),
     };
   }
 
