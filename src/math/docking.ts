@@ -316,3 +316,20 @@ function computeVerticalAlignment(
     secondaryDistance: aligns[0].distance,
   };
 }
+
+/**
+ * Determines whether two rectangles are physically docked/touching along their edges.
+ */
+export function areRectsDocked(rectA: Rect, rectB: Rect, tolerance: number = 4): boolean {
+  const verticalOverlap =
+    Math.max(rectA.y, rectB.y) < Math.min(rectA.y + rectA.height, rectB.y + rectB.height);
+  const touchRight = Math.abs(rectA.x + rectA.width - rectB.x) <= tolerance && verticalOverlap;
+  const touchLeft = Math.abs(rectA.x - (rectB.x + rectB.width)) <= tolerance && verticalOverlap;
+
+  const horizontalOverlap =
+    Math.max(rectA.x, rectB.x) < Math.min(rectA.x + rectA.width, rectB.x + rectB.width);
+  const touchBottom = Math.abs(rectA.y + rectA.height - rectB.y) <= tolerance && horizontalOverlap;
+  const touchTop = Math.abs(rectA.y - (rectB.y + rectB.height)) <= tolerance && horizontalOverlap;
+
+  return touchRight || touchLeft || touchBottom || touchTop;
+}

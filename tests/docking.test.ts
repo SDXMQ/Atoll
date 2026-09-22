@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateAABBDockSnap, Rect } from '../src/math/docking';
+import { calculateAABBDockSnap, areRectsDocked, Rect } from '../src/math/docking';
 
 describe('AABB Magnet Dock Snap Math (calculateAABBDockSnap)', () => {
   const target: Rect = { x: 100, y: 100, width: 200, height: 100 };
@@ -188,4 +188,39 @@ describe('AABB Magnet Dock Snap Math (calculateAABBDockSnap)', () => {
       expect(result.snappedY).toBe(-120);
     });
   });
+
+  describe('Physical Edge Contact Detection (areRectsDocked)', () => {
+    const base: Rect = { x: 100, y: 100, width: 200, height: 100 };
+
+    it('returns true when right edge touches within tolerance', () => {
+      const rightNeighbor: Rect = { x: 300, y: 100, width: 150, height: 100 };
+      expect(areRectsDocked(base, rightNeighbor, 4)).toBe(true);
+    });
+
+    it('returns true when bottom edge touches within tolerance', () => {
+      const bottomNeighbor: Rect = { x: 100, y: 200, width: 200, height: 120 };
+      expect(areRectsDocked(base, bottomNeighbor, 4)).toBe(true);
+    });
+
+    it('returns true when left edge touches within tolerance', () => {
+      const leftNeighbor: Rect = { x: -50, y: 100, width: 150, height: 100 };
+      expect(areRectsDocked(base, leftNeighbor, 4)).toBe(true);
+    });
+
+    it('returns true when top edge touches within tolerance', () => {
+      const topNeighbor: Rect = { x: 100, y: 0, width: 200, height: 100 };
+      expect(areRectsDocked(base, topNeighbor, 4)).toBe(true);
+    });
+
+    it('returns false when separated by a distance (e.g., node wires across distance)', () => {
+      const distantNode: Rect = { x: 350, y: 100, width: 150, height: 100 };
+      expect(areRectsDocked(base, distantNode, 4)).toBe(false);
+    });
+
+    it('returns false when adjacent along X but vertically completely disjoint', () => {
+      const disjointY: Rect = { x: 300, y: 500, width: 150, height: 100 };
+      expect(areRectsDocked(base, disjointY, 4)).toBe(false);
+    });
+  });
 });
+
