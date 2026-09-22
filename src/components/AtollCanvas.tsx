@@ -329,16 +329,22 @@ export function AtollCanvas() {
         finalX = snapPreview.x;
         finalY = snapPreview.y;
 
-        // 스냅 시 맞닿는 접촉면에 연결된 엣지가 있다면 블럭 외곽으로 자연스럽게 자동 재배치
+        // 스냅 시 두 블럭 사이에 연결된 직접 엣지는 완전 제거하고, 외곽 접촉선은 자동 재배치
         if (snapPreview.sourceHandle && snapPreview.targetHandle) {
           const allEdges = Object.values(store.edges);
-          const { updatedEdges, reroutedCount } = rerouteEdgesOnDock(allEdges, {
+          const { updatedEdges, removedEdgeIds, reroutedCount } = rerouteEdgesOnDock(allEdges, {
             draggedNodeId: draggedNode.id,
             draggedContactPort: snapPreview.sourceHandle,
             targetNodeId: snapPreview.targetNodeId,
             targetContactPort: snapPreview.targetHandle,
           });
 
+          // 1. Remove direct connecting edges between docked blocks
+          for (const edgeId of removedEdgeIds) {
+            storeInstance.removeEdge(edgeId);
+          }
+
+          // 2. Update rerouted outer edges
           if (reroutedCount > 0) {
             for (const edge of updatedEdges) {
               storeInstance.addEdge(edge);

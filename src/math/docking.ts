@@ -534,16 +534,35 @@ export function getBestAvailableOuterPort(
 
 /**
  * Given all edges and docking contact information between two nodes,
- * automatically reroutes any edges currently connected to touching contact ports
- * to open outer ports so that wires do not get trapped between the docked faces.
+ * 1) Removes any direct edges connecting the two docked blocks (since they are now physically unified).
+ * 2) Automatically reroutes any remaining edges connected to touching contact ports
+ *    to open outer ports so that wires do not get trapped between the docked faces.
  */
 export function rerouteEdgesOnDock(
   edges: AtollEdge[],
   contact: DockContactInfo
-): { updatedEdges: AtollEdge[]; reroutedCount: number } {
+): { updatedEdges: AtollEdge[]; removedEdgeIds: string[]; reroutedCount: number } {
   const { draggedNodeId, draggedContactPort, targetNodeId, targetContactPort } = contact;
 
-  // Gather all currently used ports for each node
+  const removedEdgeIds: string[] = [];
+
+  // Filter out direct edges connecting the two docked nodes
+  const nonDirectEdges: AtollEdge[] = [];
+  for (const edge of edges) {
+    const srcId = edge.sourceNodeId ?? edge.fromNodeId;
+    const tgtId = edge.targetNodeId ?? edge.toNodeId;
+    const isDirect =
+      (srcId === draggedNodeId && tgtId === targetNodeId) ||
+      (srcId === targetNodeId && tgtId === draggedNodeId);
+
+    if (isDirect) {
+      removedEdgeIds.push(edge.id);
+    } else {
+      nonDirectEdges.push(edge);
+    }
+  }
+
+  // Gather all currently used ports for each node from remaining non-direct edges
   const usedPortsByNode = new Map<string, Set<PortPosition>>();
   const getUsedPorts = (nodeId: string) => {
     if (!usedPortsByNode.has(nodeId)) {
@@ -552,7 +571,7 @@ export function rerouteEdgesOnDock(
     return usedPortsByNode.get(nodeId)!;
   };
 
-  for (const edge of edges) {
+  for (const edge of nonDirectEdges) {
     const srcId = edge.sourceNodeId ?? edge.fromNodeId;
     const srcPort = edge.sourcePort ?? edge.fromPort;
     if (srcId && srcPort) {
@@ -568,7 +587,7 @@ export function rerouteEdgesOnDock(
   let reroutedCount = 0;
   const updatedEdges: AtollEdge[] = [];
 
-  for (const edge of edges) {
+  for (const edge of nonDirectEdges) {
     let modified = false;
     let newEdge = { ...edge };
 
@@ -629,5 +648,5 @@ export function rerouteEdgesOnDock(
     }
   }
 
-  return { updatedEdges, reroutedCount };
+  return { updatedEdges, removedEdgeIds, reroutedCount };
 }

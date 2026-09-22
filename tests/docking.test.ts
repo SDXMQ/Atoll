@@ -395,6 +395,36 @@ describe('AABB Magnet Dock Snap Math (calculateAABBDockSnap)', () => {
         expect(reroutedCount).toBe(0);
         expect(updatedEdges[0].sourcePort).toBe('top');
       });
+
+      it('removes any direct edge between the two docking blocks upon docking', () => {
+        const edges: AtollEdge[] = [
+          {
+            id: 'edge-direct-1',
+            sourceNodeId: 'node-target',
+            sourcePort: 'right',
+            targetNodeId: 'node-dragged',
+            targetPort: 'left',
+          },
+          {
+            id: 'edge-external',
+            sourceNodeId: 'node-target',
+            sourcePort: 'left',
+            targetNodeId: 'node-other',
+            targetPort: 'right',
+          },
+        ];
+
+        const { updatedEdges, removedEdgeIds, reroutedCount } = rerouteEdgesOnDock(edges, {
+          targetNodeId: 'node-target',
+          targetContactPort: 'right',
+          draggedNodeId: 'node-dragged',
+          draggedContactPort: 'left',
+        });
+
+        expect(removedEdgeIds).toEqual(['edge-direct-1']);
+        expect(updatedEdges.length).toBe(1);
+        expect(updatedEdges[0].id).toBe('edge-external');
+      });
     });
   });
 });
