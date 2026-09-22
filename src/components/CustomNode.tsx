@@ -165,6 +165,9 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     toast.success('미디어 링크가 업데이트되었습니다.');
   };
 
+  // Card DOM ref to accurately measure rendered card dimensions
+  const cardRef = useRef<HTMLDivElement>(null);
+
   // Unified 4-Way Directional Docked Creation (Click = Snap Block, Drag = Wire)
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
 
@@ -173,24 +176,25 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   };
 
   const handleSnapCreateDocked = (direction: PortPosition) => {
-    const nodeWidth = nodeData.width || 260;
-    const nodeHeight = nodeData.height || 140;
+    // Measure actual rendered DOM card dimensions to ensure seamless 0px gap docking
+    const actualWidth = cardRef.current?.offsetWidth || nodeData.width || 260;
+    const actualHeight = cardRef.current?.offsetHeight || nodeData.height || 90;
 
     let nextX = nodeData.x;
     let nextY = nodeData.y;
 
     if (direction === 'right') {
-      nextX = nodeData.x + nodeWidth;
+      nextX = nodeData.x + actualWidth;
       nextY = nodeData.y;
     } else if (direction === 'left') {
-      nextX = nodeData.x - nodeWidth;
+      nextX = nodeData.x - actualWidth;
       nextY = nodeData.y;
     } else if (direction === 'bottom') {
       nextX = nodeData.x;
-      nextY = nodeData.y + nodeHeight;
+      nextY = nodeData.y + actualHeight;
     } else if (direction === 'top') {
       nextX = nodeData.x;
-      nextY = nodeData.y - nodeHeight;
+      nextY = nodeData.y - actualHeight;
     }
 
     const newNodeId = `block-${Date.now()}`;
@@ -202,8 +206,8 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       type: 'memo',
       x: nextX,
       y: nextY,
-      width: nodeWidth,
-      height: nodeHeight,
+      width: actualWidth,
+      height: actualHeight,
       title: newTitle,
       content: '',
       subcanvasId: nodeData.subcanvasId,
@@ -419,6 +423,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
   return (
     <div
+      ref={cardRef}
       className={`group relative min-w-[220px] max-w-[340px] p-3.5 bg-white border rounded-[3px] shadow-2xs hover:shadow-xs transition-all duration-150 select-none ${
         selected
           ? 'border-[#27374D] ring-2 ring-[#27374D]/20'
@@ -655,7 +660,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           <h4
             onDoubleClick={() => setIsEditingTitle(true)}
             title="더블클릭하여 제목 수정"
-            className="text-[#27374D] text-xs font-semibold leading-snug break-words cursor-text hover:text-[#526D82] transition-colors"
+            className="text-[#27374D] text-xs font-semibold leading-snug break-words whitespace-pre-wrap cursor-text hover:text-[#526D82] transition-colors"
           >
             {nodeData.title || '새로운 아이디어'}
           </h4>
@@ -848,7 +853,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           ) : (
             <p
               onClick={() => setIsEditingContent(true)}
-              className="text-[#526D82] text-xs leading-relaxed break-words cursor-text hover:text-[#27374D] transition-colors min-h-[1.5rem]"
+              className="text-[#526D82] text-xs leading-relaxed break-words whitespace-pre-wrap cursor-text hover:text-[#27374D] transition-colors min-h-[1.5rem]"
             >
               {content || (
                 <span className="text-[#9DB2BF] italic">메모 입력...</span>
