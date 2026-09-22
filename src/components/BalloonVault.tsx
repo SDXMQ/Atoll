@@ -90,14 +90,14 @@ export function BalloonVault() {
         <button
           aria-label="보관함"
           title="보관함"
-          className="fixed bottom-6 right-6 z-[400] px-3 h-9 bg-white hover:bg-[#DDE6ED]/60 rounded-md shadow-xs border border-[#DDE6ED] flex items-center gap-1.5 transition-all duration-150 active:scale-95 text-[#27374D] group select-none hover:border-[#9DB2BF]"
+          className="fixed bottom-6 right-6 z-[400] px-3 h-9 bg-white hover:bg-[#DDE6ED]/60 rounded-[3px] shadow-xs border border-[#DDE6ED] flex items-center gap-1.5 transition-all duration-150 active:scale-95 text-[#27374D] group select-none hover:border-[#9DB2BF]"
         >
-          <div className="w-5 h-5 rounded bg-[#DDE6ED] flex items-center justify-center text-[#27374D]">
+          <div className="w-5 h-5 rounded-[2px] bg-[#DDE6ED] flex items-center justify-center text-[#27374D]">
             <Package2 className="w-3 h-3" />
           </div>
           <span className="text-xs font-medium">보관함</span>
           {vaultList.length > 0 && (
-            <Badge variant="lime" className="h-4 px-1 font-mono text-[9px] rounded">
+            <Badge variant="lime" className="h-4 px-1 font-mono text-[9px] rounded-[2px]">
               {vaultList.length}
             </Badge>
           )}
@@ -106,9 +106,9 @@ export function BalloonVault() {
 
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 bg-[#27374D]/30 backdrop-blur-xs z-[500]" />
-        <Drawer.Content className="bg-white flex flex-col rounded-t-xl h-[60vh] max-h-[600px] fixed bottom-0 left-0 right-0 z-[510] outline-none border-t border-[#DDE6ED] shadow-xl">
+        <Drawer.Content className="bg-white flex flex-col rounded-t-[4px] h-[60vh] max-h-[600px] fixed bottom-0 left-0 right-0 z-[510] outline-none border-t border-[#DDE6ED] shadow-xl">
           {/* Grab Handle */}
-          <div className="mx-auto w-10 h-1 rounded bg-[#DDE6ED] my-2.5" />
+          <div className="mx-auto w-10 h-1 rounded-full bg-[#DDE6ED] my-2.5" />
 
           <div className="px-6 pb-6 flex-1 flex flex-col max-w-4xl mx-auto w-full overflow-hidden">
             {/* Header Title */}
@@ -118,7 +118,7 @@ export function BalloonVault() {
                 보관함
               </Drawer.Title>
 
-              <Badge variant="outline" className="text-[11px] px-2 py-0.5 rounded">
+              <Badge variant="outline" className="text-[11px] px-2 py-0.5 rounded-[2px]">
                 {vaultList.length}개
               </Badge>
             </div>
@@ -131,7 +131,7 @@ export function BalloonVault() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="검색..."
-                  className="pl-8 h-8 text-xs bg-[#F8FAFC] border-[#DDE6ED] rounded"
+                  className="pl-8 h-8 text-xs bg-[#F8FAFC] border-[#DDE6ED] rounded-[2px]"
                 />
               </div>
 
@@ -150,7 +150,7 @@ export function BalloonVault() {
             <div className="flex-1 overflow-y-auto pr-1">
               {filteredNodes.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center py-12">
-                  <div className="w-12 h-12 rounded-2xl bg-[#F8FAFC] border border-[#DDE6ED] flex items-center justify-center text-[#9DB2BF] mb-3">
+                  <div className="w-12 h-12 rounded-[4px] bg-[#F8FAFC] border border-[#DDE6ED] flex items-center justify-center text-[#9DB2BF] mb-3">
                     <Inbox className="w-6 h-6" />
                   </div>
                   <h4 className="text-sm font-semibold text-[#526D82] mb-1">
@@ -167,7 +167,7 @@ export function BalloonVault() {
                   {filteredNodes.map((node) => (
                     <div
                       key={node.id}
-                      className="p-3 bg-[#F8FAFC] hover:bg-white rounded-md border border-[#DDE6ED] hover:border-[#9DB2BF] transition-all duration-150 flex flex-col justify-between shadow-2xs hover:shadow-xs"
+                      className="p-3 bg-[#F8FAFC] hover:bg-white rounded-[3px] border border-[#DDE6ED] hover:border-[#9DB2BF] transition-all duration-150 flex flex-col justify-between shadow-2xs hover:shadow-xs"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-1 mb-1.5">
@@ -195,7 +195,7 @@ export function BalloonVault() {
                           variant="primary"
                           size="xs"
                           onClick={() => handleRestore(node)}
-                          className="h-6 px-2 text-[10px] rounded"
+                          className="h-6 px-2 text-[10px] rounded-[2px]"
                         >
                           <RotateCcw className="w-3 h-3 mr-1" />
                           복원

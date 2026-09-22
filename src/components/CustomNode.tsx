@@ -365,7 +365,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
   return (
     <div
-      className={`group relative min-w-[220px] max-w-[340px] p-3.5 bg-white border rounded-lg shadow-2xs hover:shadow-xs transition-all duration-150 select-none ${
+      className={`group relative min-w-[220px] max-w-[340px] p-3.5 bg-white border rounded-[3px] shadow-2xs hover:shadow-xs transition-all duration-150 select-none ${
         selected
           ? 'border-[#27374D] ring-2 ring-[#27374D]/20'
           : 'border-[#DDE6ED] hover:border-[#9DB2BF]'
@@ -383,7 +383,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         <button
           onClick={(e) => handleSnapCreate('top', e)}
           title="상단 스냅"
-          className="opacity-0 group-hover:opacity-100 transition-opacity w-3.5 h-3.5 rounded bg-[#27374D] text-white flex items-center justify-center -mt-5 hover:scale-110 shadow-xs"
+          className="opacity-0 group-hover:opacity-100 transition-opacity w-3.5 h-3.5 rounded-[2px] bg-[#27374D] text-white flex items-center justify-center -mt-5 hover:scale-110 shadow-xs"
         >
           <Plus className="w-2.5 h-2.5" />
         </button>
@@ -400,7 +400,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         <button
           onClick={(e) => handleSnapCreate('right', e)}
           title="우측 스냅"
-          className="opacity-0 group-hover:opacity-100 transition-opacity w-3.5 h-3.5 rounded bg-[#27374D] text-white flex items-center justify-center ml-1.5 hover:scale-110 shadow-xs"
+          className="opacity-0 group-hover:opacity-100 transition-opacity w-3.5 h-3.5 rounded-[2px] bg-[#27374D] text-white flex items-center justify-center ml-1.5 hover:scale-110 shadow-xs"
         >
           <Plus className="w-2.5 h-2.5" />
         </button>
@@ -417,7 +417,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         <button
           onClick={(e) => handleSnapCreate('bottom', e)}
           title="하단 스냅"
-          className="opacity-0 group-hover:opacity-100 transition-opacity w-3.5 h-3.5 rounded bg-[#27374D] text-white flex items-center justify-center mt-1.5 hover:scale-110 shadow-xs"
+          className="opacity-0 group-hover:opacity-100 transition-opacity w-3.5 h-3.5 rounded-[2px] bg-[#27374D] text-white flex items-center justify-center mt-1.5 hover:scale-110 shadow-xs"
         >
           <Plus className="w-2.5 h-2.5" />
         </button>
@@ -428,7 +428,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         <button
           onClick={(e) => handleSnapCreate('left', e)}
           title="좌측 스냅"
-          className="opacity-0 group-hover:opacity-100 transition-opacity w-3.5 h-3.5 rounded bg-[#27374D] text-white flex items-center justify-center mr-1.5 hover:scale-110 shadow-xs"
+          className="opacity-0 group-hover:opacity-100 transition-opacity w-3.5 h-3.5 rounded-[2px] bg-[#27374D] text-white flex items-center justify-center mr-1.5 hover:scale-110 shadow-xs"
         >
           <Plus className="w-2.5 h-2.5" />
         </button>
@@ -462,7 +462,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
-                className="p-1 rounded-lg hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors"
+                className="p-1 rounded-[2px] hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors"
                 title="옵션 더보기"
               >
                 <MoreHorizontal className="w-3.5 h-3.5" />
@@ -544,11 +544,11 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 if (e.key === 'Escape') setIsEditingTitle(false);
               }}
               onBlur={saveTitle}
-              className="w-full bg-[#F8FAFC] border border-[#27374D] rounded px-2 py-0.5 text-xs text-[#27374D] outline-none font-medium"
+              className="w-full bg-[#F8FAFC] border border-[#27374D] rounded-[2px] px-2 py-0.5 text-xs text-[#27374D] outline-none font-medium"
             />
             <button
               onClick={saveTitle}
-              className="p-1 rounded bg-[#27374D] text-white hover:bg-[#526D82]"
+              className="p-1 rounded-[2px] bg-[#27374D] text-white hover:bg-[#526D82]"
             >
               <Check className="w-3 h-3" />
             </button>
@@ -568,7 +568,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       {nodeData.type === 'image' && (
         <div className="mt-2 space-y-1.5">
           {mediaUrl ? (
-            <div className="rounded-md overflow-hidden border border-[#DDE6ED] max-h-36 bg-[#F8FAFC]">
+            <div className="rounded-[2px] overflow-hidden border border-[#DDE6ED] max-h-36 bg-[#F8FAFC]">
               <img
                 src={mediaUrl}
                 alt={nodeData.title || '이미지'}
@@ -586,11 +586,11 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 value={mediaUrl}
                 onChange={(e) => setMediaUrl(e.target.value)}
                 placeholder="URL 입력..."
-                className="w-full text-[11px] p-1.5 bg-[#F8FAFC] border border-[#DDE6ED] rounded-md outline-none"
+                className="w-full text-[11px] p-1.5 bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none"
               />
               <button
                 onClick={saveMediaUrl}
-                className="p-1 rounded bg-[#27374D] text-white text-[11px]"
+                className="p-1 rounded-[2px] bg-[#27374D] text-white text-[11px]"
               >
                 저장
               </button>
@@ -610,7 +610,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       {nodeData.type === 'video' && (
         <div className="mt-2 space-y-1.5">
           {getYoutubeEmbedUrl(mediaUrl) ? (
-            <div className="rounded-md overflow-hidden border border-[#DDE6ED] aspect-video w-full">
+            <div className="rounded-[2px] overflow-hidden border border-[#DDE6ED] aspect-video w-full">
               <iframe
                 src={getYoutubeEmbedUrl(mediaUrl)!}
                 title={nodeData.title || '영상'}
@@ -620,7 +620,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               />
             </div>
           ) : (
-            <div className="p-3 bg-[#F8FAFC] rounded-md border border-[#DDE6ED] text-center">
+            <div className="p-3 bg-[#F8FAFC] rounded-[2px] border border-[#DDE6ED] text-center">
               <Video className="w-4 h-4 mx-auto text-[#526D82] mb-1" />
               <div className="text-[10px] text-[#526D82] break-all">
                 {mediaUrl || '영상 링크 없음'}
@@ -634,11 +634,11 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 value={mediaUrl}
                 onChange={(e) => setMediaUrl(e.target.value)}
                 placeholder="YouTube URL..."
-                className="w-full text-[11px] p-1.5 bg-[#F8FAFC] border border-[#DDE6ED] rounded-md outline-none"
+                className="w-full text-[11px] p-1.5 bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none"
               />
               <button
                 onClick={saveMediaUrl}
-                className="p-1 rounded bg-[#27374D] text-white text-[11px]"
+                className="p-1 rounded-[2px] bg-[#27374D] text-white text-[11px]"
               >
                 저장
               </button>
@@ -656,7 +656,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
       {/* Media: PDF / Document Block */}
       {nodeData.type === 'pdf' && (
-        <div className="mt-2 p-2 bg-[#F8FAFC] rounded-md border border-[#DDE6ED] space-y-1">
+        <div className="mt-2 p-2 bg-[#F8FAFC] rounded-[2px] border border-[#DDE6ED] space-y-1">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1">
               <FileUp className="w-3.5 h-3.5 text-[#27374D]" />
@@ -689,7 +689,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
             onChange={(e) => saveContent(e.target.value)}
             placeholder="JS 코드..."
             rows={3}
-            className="w-full p-2 text-[11px] font-mono bg-[#F8FAFC] text-[#27374D] border border-[#DDE6ED] rounded-md outline-none focus:border-[#526D82] resize-y"
+            className="w-full p-2 text-[11px] font-mono bg-[#F8FAFC] text-[#27374D] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82] resize-y"
             spellCheck={false}
           />
 
@@ -699,7 +699,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               size="xs"
               onClick={handleRunCode}
               disabled={isRunning}
-              className="h-6 px-2 text-[11px] rounded"
+              className="h-6 px-2 text-[11px] rounded-[2px]"
             >
               {isRunning ? (
                 <Loader2 className="w-3 h-3 animate-spin mr-1" />
@@ -712,7 +712,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
             {runResult && (
               <Badge
                 variant={runResult.success ? 'default' : 'destructive'}
-                className="h-5 text-[10px] font-mono"
+                className="h-5 text-[10px] font-mono rounded-[2px]"
               >
                 {runResult.success ? `✓ ${runResult.executionTimeMs}ms` : '오류'}
               </Badge>
@@ -720,7 +720,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           </div>
 
           {runResult && (
-            <div className="p-2 rounded-md bg-[#F8FAFC] border border-[#DDE6ED] text-[10px] font-mono max-h-20 overflow-y-auto space-y-0.5 text-[#526D82]">
+            <div className="p-2 rounded-[2px] bg-[#F8FAFC] border border-[#DDE6ED] text-[10px] font-mono max-h-20 overflow-y-auto space-y-0.5 text-[#526D82]">
               {runResult.output !== undefined && (
                 <div className="text-[#27374D] font-semibold">
                   =&gt; {JSON.stringify(runResult.output)}
@@ -745,7 +745,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               onBlur={() => setIsEditingContent(false)}
               rows={3}
               placeholder="메모..."
-              className="w-full p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-md outline-none focus:border-[#526D82] resize-y"
+              className="w-full p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82] resize-y"
             />
           ) : (
             <p

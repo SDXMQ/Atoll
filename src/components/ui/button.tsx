@@ -4,7 +4,7 @@ import { Slot } from 'radix-ui';
 import { cn } from '../../lib/utils';
 
 export const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-all duration-150 outline-none select-none disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:w-4 [&_svg:not([class*="size-"])]:h-4',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[4px] text-sm font-medium transition-all duration-150 outline-none select-none disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:w-4 [&_svg:not([class*="size-"])]:h-4',
   {
     variants: {
       variant: {
@@ -27,11 +27,11 @@ export const buttonVariants = cva(
       },
       size: {
         default: 'h-9 px-3.5 py-2',
-        xs: 'h-6 px-2 text-xs rounded-lg [&_svg]:w-3 [&_svg]:h-3',
-        sm: 'h-8 px-2.5 text-xs rounded-lg',
-        lg: 'h-11 px-5 text-base rounded-2xl',
+        xs: 'h-6 px-2 text-xs rounded-[3px] [&_svg]:w-3 [&_svg]:h-3',
+        sm: 'h-8 px-2.5 text-xs rounded-[3px]',
+        lg: 'h-11 px-5 text-base rounded-[4px]',
         icon: 'w-9 h-9 p-0',
-        'icon-sm': 'w-7 h-7 p-0 rounded-lg [&_svg]:w-3.5 [&_svg]:h-3.5',
+        'icon-sm': 'w-7 h-7 p-0 rounded-[3px] [&_svg]:w-3.5 [&_svg]:h-3.5',
       },
     },
     defaultVariants: {

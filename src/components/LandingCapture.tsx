@@ -91,7 +91,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
       {/* Top Header */}
       <div className="w-full max-w-xl flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-md bg-[#27374D] flex items-center justify-center text-white">
+          <div className="w-6 h-6 rounded-[2px] bg-[#27374D] flex items-center justify-center text-white">
             <Sparkles className="w-3.5 h-3.5" />
           </div>
           <span className="font-mono text-xs font-bold tracking-widest text-[#27374D]">
@@ -103,7 +103,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
           variant="ghost"
           size="sm"
           onClick={onDismiss}
-          className="text-xs text-[#526D82] hover:text-[#27374D] gap-1 rounded-md"
+          className="text-xs text-[#526D82] hover:text-[#27374D] gap-1 rounded-[2px]"
         >
           <span>캔버스 이동</span>
           <ArrowRight className="w-3.5 h-3.5" />
@@ -118,13 +118,13 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
           </h1>
         </div>
 
-        <div className="bg-white rounded-lg p-4 border border-[#DDE6ED] shadow-xs space-y-3">
+        <div className="bg-white rounded-[3px] p-4 border border-[#DDE6ED] shadow-xs space-y-3">
           {/* Tabs */}
-          <div className="flex items-center gap-1 p-0.5 bg-[#DDE6ED]/60 rounded-md w-fit">
+          <div className="flex items-center gap-1 p-0.5 bg-[#DDE6ED]/60 rounded-[2px] w-fit">
             <button
               type="button"
               onClick={() => setActiveTab('text')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-all ${
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-xs font-medium transition-all ${
                 activeTab === 'text'
                   ? 'bg-white text-[#27374D] shadow-2xs'
                   : 'text-[#526D82] hover:text-[#27374D]'
@@ -136,7 +136,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
             <button
               type="button"
               onClick={() => setActiveTab('image')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-all ${
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-xs font-medium transition-all ${
                 activeTab === 'image'
                   ? 'bg-white text-[#27374D] shadow-2xs'
                   : 'text-[#526D82] hover:text-[#27374D]'
@@ -148,7 +148,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
             <button
               type="button"
               onClick={() => setActiveTab('video')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-all ${
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-xs font-medium transition-all ${
                 activeTab === 'video'
                   ? 'bg-white text-[#27374D] shadow-2xs'
                   : 'text-[#526D82] hover:text-[#27374D]'
@@ -160,7 +160,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
             <button
               type="button"
               onClick={() => setActiveTab('pdf')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-all ${
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-xs font-medium transition-all ${
                 activeTab === 'pdf'
                   ? 'bg-white text-[#27374D] shadow-2xs'
                   : 'text-[#526D82] hover:text-[#27374D]'
@@ -180,7 +180,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               onKeyDown={handleKeyDown}
               placeholder="스쳐가는 생각을 자유롭게 적어보세요..."
               rows={4}
-              className="w-full resize-none p-2.5 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-md outline-none focus:border-[#526D82] focus:bg-white leading-relaxed placeholder:text-[#9DB2BF]"
+              className="w-full resize-none p-2.5 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82] focus:bg-white leading-relaxed placeholder:text-[#9DB2BF]"
             />
           )}
 
@@ -192,7 +192,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                 onChange={(e) => setMediaUrl(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="이미지 URL..."
-                className="w-full p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-md outline-none focus:border-[#526D82]"
+                className="w-full p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82]"
               />
               <textarea
                 value={content}
@@ -200,7 +200,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                 onKeyDown={handleKeyDown}
                 placeholder="메모 (선택)"
                 rows={2}
-                className="w-full resize-none p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-md outline-none focus:border-[#526D82]"
+                className="w-full resize-none p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82]"
               />
             </div>
           )}
@@ -213,7 +213,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                 onChange={(e) => setMediaUrl(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="YouTube URL..."
-                className="w-full p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-md outline-none focus:border-[#526D82]"
+                className="w-full p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82]"
               />
               <textarea
                 value={content}
@@ -221,7 +221,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                 onKeyDown={handleKeyDown}
                 placeholder="메모 (선택)"
                 rows={2}
-                className="w-full resize-none p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-md outline-none focus:border-[#526D82]"
+                className="w-full resize-none p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82]"
               />
             </div>
           )}
@@ -234,7 +234,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                 onChange={(e) => setMediaUrl(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="문서 링크 URL..."
-                className="w-full p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-md outline-none focus:border-[#526D82]"
+                className="w-full p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82]"
               />
               <textarea
                 value={content}
@@ -242,7 +242,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                 onKeyDown={handleKeyDown}
                 placeholder="제목/설명 (선택)"
                 rows={2}
-                className="w-full resize-none p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-md outline-none focus:border-[#526D82]"
+                className="w-full resize-none p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82]"
               />
             </div>
           )}
@@ -258,7 +258,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               variant="primary"
               size="sm"
               onClick={handleSubmit}
-              className="h-7 px-3 text-xs font-medium rounded-md"
+              className="h-7 px-3 text-xs font-medium rounded-[2px]"
             >
               <span>기록</span>
               <CornerDownLeft className="w-3 h-3 ml-1" />

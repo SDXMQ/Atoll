@@ -27,10 +27,10 @@ const SHORTCUTS = [
 export function ShortcutsModal({ open, onOpenChange }: ShortcutsModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xs bg-white border border-[#DDE6ED] shadow-md rounded-lg p-5">
+      <DialogContent className="max-w-xs bg-white border border-[#DDE6ED] shadow-md rounded-[4px] p-5">
         <DialogHeader>
           <div className="flex items-center gap-2 mb-1">
-            <div className="w-6 h-6 rounded bg-[#DDE6ED] flex items-center justify-center text-[#27374D]">
+            <div className="w-6 h-6 rounded-[2px] bg-[#DDE6ED] flex items-center justify-center text-[#27374D]">
               <Keyboard className="w-3.5 h-3.5" />
             </div>
             <DialogTitle className="text-sm font-semibold text-[#27374D]">단축키 안내</DialogTitle>
@@ -43,7 +43,7 @@ export function ShortcutsModal({ open, onOpenChange }: ShortcutsModalProps) {
           {SHORTCUTS.map((item, idx) => (
             <div
               key={idx}
-              className="flex items-center justify-between text-xs py-1 px-1 rounded hover:bg-[#DDE6ED]/40 transition-colors"
+              className="flex items-center justify-between text-xs py-1 px-1 rounded-[2px] hover:bg-[#DDE6ED]/40 transition-colors"
             >
               <span className="text-[#526D82] text-[11px]">{item.desc}</span>
               <div className="flex items-center gap-1">

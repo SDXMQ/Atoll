@@ -123,7 +123,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
 
   return (
     <TooltipProvider delayDuration={200}>
-      <header className="fixed top-3 left-3 right-3 z-40 h-11 px-3 rounded-lg bg-white/95 border border-[#DDE6ED] shadow-2xs backdrop-blur-md flex items-center justify-between select-none">
+      <header className="fixed top-3 left-3 right-3 z-40 h-11 px-3 rounded-[4px] bg-white/95 border border-[#DDE6ED] shadow-2xs backdrop-blur-md flex items-center justify-between select-none">
         {/* Brand & Breadcrumbs */}
         <div className="flex items-center gap-3">
           <div
@@ -131,7 +131,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
             className="flex items-center gap-1.5 pr-2.5 border-r border-[#DDE6ED] cursor-pointer hover:opacity-80 transition-opacity"
             title="첫 화면"
           >
-            <div className="w-6 h-6 rounded bg-[#27374D] flex items-center justify-center text-white">
+            <div className="w-6 h-6 rounded-[2px] bg-[#27374D] flex items-center justify-center text-white">
               <Sparkles className="w-3.5 h-3.5" />
             </div>
             <span className="text-xs font-bold tracking-wider text-[#27374D] font-mono">
@@ -143,7 +143,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
           <div className="flex items-center gap-1 text-xs text-[#526D82]">
             <button
               onClick={() => handleNavigateToBreadcrumb(null)}
-              className={`flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors ${
+              className={`flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors ${
                 currentSubId === null ? 'font-semibold text-[#27374D]' : ''
               }`}
             >
@@ -156,7 +156,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
                 <ChevronRight className="w-3 h-3 text-[#9DB2BF]" />
                 <button
                   onClick={() => handleNavigateToBreadcrumb(crumb.id)}
-                  className={`px-1.5 py-0.5 rounded hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors ${
+                  className={`px-1.5 py-0.5 rounded-[2px] hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors ${
                     currentSubId === crumb.id ? 'font-semibold text-[#27374D]' : ''
                   }`}
                 >
@@ -169,7 +169,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
               <TooltipTrigger asChild>
                 <button
                   onClick={handleCreateSubpage}
-                  className="p-1 rounded text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60 ml-0.5"
+                  className="p-1 rounded-[2px] text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60 ml-0.5"
                 >
                   <FolderPlus className="w-3.5 h-3.5" />
                 </button>
@@ -180,7 +180,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
 
           {/* Metric Badges */}
           <div className="hidden lg:flex items-center gap-1.5 ml-1">
-            <Badge variant="default" className="h-5 px-1.5 font-mono text-[10px] rounded">
+            <Badge variant="default" className="h-5 px-1.5 font-mono text-[10px] rounded-[2px]">
               {activeNodesCount} 블럭
             </Badge>
           </div>
@@ -193,21 +193,21 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
             variant="default"
             size="sm"
             onClick={onOpenLanding}
-            className="h-7 px-2 text-xs text-[#27374D] font-medium rounded"
+            className="h-7 px-2 text-xs text-[#27374D] font-medium rounded-[2px]"
           >
             <PlusCircle className="w-3.5 h-3.5 mr-1 text-[#526D82]" />
             <span>생각</span>
           </Button>
 
           {/* Quick Node Creation Buttons */}
-          <div className="flex items-center gap-0.5 bg-[#DDE6ED]/40 p-0.5 rounded border border-[#DDE6ED]">
+          <div className="flex items-center gap-0.5 bg-[#DDE6ED]/40 p-0.5 rounded-[2px] border border-[#DDE6ED]">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => handleAddNode('memo')}
-                  className="h-6 px-1.5 text-xs text-[#27374D] rounded"
+                  className="h-6 px-1.5 text-xs text-[#27374D] rounded-[2px]"
                 >
                   <Lightbulb className="w-3.5 h-3.5 text-[#526D82]" />
                 </Button>
@@ -221,7 +221,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
                   variant="ghost"
                   size="sm"
                   onClick={() => handleAddNode('code')}
-                  className="h-6 px-1.5 text-xs text-[#27374D] rounded"
+                  className="h-6 px-1.5 text-xs text-[#27374D] rounded-[2px]"
                 >
                   <Code2 className="w-3.5 h-3.5 text-[#526D82]" />
                 </Button>
@@ -235,7 +235,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
                   variant="ghost"
                   size="sm"
                   onClick={() => handleAddNode('preview')}
-                  className="h-6 px-1.5 text-xs text-[#27374D] rounded"
+                  className="h-6 px-1.5 text-xs text-[#27374D] rounded-[2px]"
                 >
                   <Eye className="w-3.5 h-3.5 text-[#526D82]" />
                 </Button>

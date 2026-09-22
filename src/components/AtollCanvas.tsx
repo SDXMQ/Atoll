@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   ReactFlow,
   Background,
@@ -14,6 +14,13 @@ import {
 import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { CustomNode } from './CustomNode';
 import { calculateAABBDockSnap, Rect } from '../math/docking';
+import { PortPosition } from '../state/types';
+
+function SnapPreviewNode() {
+  return (
+    <div className="w-full h-full rounded-[3px] border-2 border-dashed border-[#526D82] bg-[#9DB2BF]/30 pointer-events-none transition-all duration-75 shadow-xs" />
+  );
+}
 
 const nodeTypes = {
   default: CustomNode,
@@ -24,6 +31,7 @@ const nodeTypes = {
   image: CustomNode,
   video: CustomNode,
   pdf: CustomNode,
+  snapPreview: SnapPreviewNode,
 };
 const edgeTypes = {};
 
@@ -32,6 +40,17 @@ export function AtollCanvas() {
   const storeInstance = useAtollStoreInstance();
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+
+  // Snap preview ghost state
+  const [snapPreview, setSnapPreview] = useState<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    targetNodeId: string;
+    sourceHandle?: PortPosition;
+    targetHandle?: PortPosition;
+  } | null>(null);
 
   // Seed default onboarding nodes if canvas is completely empty on mount
   useEffect(() => {
@@ -49,7 +68,7 @@ export function AtollCanvas() {
         width: 250,
         height: 140,
         title: '생각의 시작',
-        content: '블럭을 서로 가까이 드래그하면 자석처럼 스냅 결합됩니다.',
+        content: '블럭을 서로 가까이 드래그하면 회색 박스로 위치가 안내되며 결합됩니다.',
       });
 
       // 2. Image Media Reference Block
@@ -135,18 +154,33 @@ export function AtollCanvas() {
     setEdges(flowEdges);
   }, [store, setNodes, setEdges]);
 
-  // AABB Magnet Docking Snap on Node Drag
+  // Smooth Drag with Ghost Snap Preview calculation (no position mutation during drag)
   const onNodeDrag = useCallback(
     (_: any, draggedNode: Node) => {
+      const dragWidth =
+        (draggedNode.style?.width as number) || (draggedNode.data?.width as number) || 260;
+      const dragHeight =
+        (draggedNode.style?.height as number) || (draggedNode.data?.height as number) || 140;
+
       const dragRect: Rect = {
         x: draggedNode.position.x,
         y: draggedNode.position.y,
-        width: (draggedNode.style?.width as number) || (draggedNode.data?.width as number) || 260,
-        height: (draggedNode.style?.height as number) || (draggedNode.data?.height as number) || 140,
+        width: dragWidth,
+        height: dragHeight,
       };
 
+      let candidate: {
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        targetNodeId: string;
+        sourceHandle?: PortPosition;
+        targetHandle?: PortPosition;
+      } | null = null;
+
       for (const otherNode of nodes) {
-        if (otherNode.id === draggedNode.id) continue;
+        if (otherNode.id === draggedNode.id || otherNode.id === '__snap_preview__') continue;
         const targetRect: Rect = {
           x: otherNode.position.x,
           y: otherNode.position.y,
@@ -154,48 +188,75 @@ export function AtollCanvas() {
           height: (otherNode.style?.height as number) || (otherNode.data?.height as number) || 140,
         };
 
-        const snap = calculateAABBDockSnap(dragRect, targetRect, 28);
+        const snap = calculateAABBDockSnap(dragRect, targetRect, 32);
         if (snap.isSnapped) {
-          draggedNode.position.x = snap.snappedX;
-          draggedNode.position.y = snap.snappedY;
+          let sourcePort: PortPosition = 'left';
+          let targetPort: PortPosition = 'right';
+
+          if (snap.side === 'right') {
+            sourcePort = 'left';
+            targetPort = 'right';
+          } else if (snap.side === 'left') {
+            sourcePort = 'right';
+            targetPort = 'left';
+          } else if (snap.side === 'bottom') {
+            sourcePort = 'top';
+            targetPort = 'bottom';
+          } else if (snap.side === 'top') {
+            sourcePort = 'bottom';
+            targetPort = 'top';
+          }
+
+          candidate = {
+            x: snap.snappedX,
+            y: snap.snappedY,
+            width: dragWidth,
+            height: dragHeight,
+            targetNodeId: otherNode.id,
+            sourceHandle: sourcePort,
+            targetHandle: targetPort,
+          };
           break;
         }
       }
+
+      setSnapPreview(candidate);
     },
     [nodes]
   );
 
-  // Finalize AABB Magnet Docking Snap on Node Drag Stop
+  // Finalize Docking on Drop
   const onNodeDragStop = useCallback(
     (_: any, draggedNode: Node) => {
-      const dragRect: Rect = {
-        x: draggedNode.position.x,
-        y: draggedNode.position.y,
-        width: (draggedNode.style?.width as number) || (draggedNode.data?.width as number) || 260,
-        height: (draggedNode.style?.height as number) || (draggedNode.data?.height as number) || 140,
-      };
-
       let finalX = draggedNode.position.x;
       let finalY = draggedNode.position.y;
 
-      for (const otherNode of nodes) {
-        if (otherNode.id === draggedNode.id) continue;
-        const targetRect: Rect = {
-          x: otherNode.position.x,
-          y: otherNode.position.y,
-          width: (otherNode.style?.width as number) || (otherNode.data?.width as number) || 260,
-          height: (otherNode.style?.height as number) || (otherNode.data?.height as number) || 140,
-        };
+      if (snapPreview) {
+        finalX = snapPreview.x;
+        finalY = snapPreview.y;
 
-        const snap = calculateAABBDockSnap(dragRect, targetRect, 28);
-        if (snap.isSnapped) {
-          finalX = snap.snappedX;
-          finalY = snap.snappedY;
-          break;
+        // Auto-connect edge between docked nodes if not already connected
+        const existingEdge = Object.values(store.edges).find(
+          (e) =>
+            (e.sourceNodeId === snapPreview.targetNodeId && e.targetNodeId === draggedNode.id) ||
+            (e.sourceNodeId === draggedNode.id && e.targetNodeId === snapPreview.targetNodeId)
+        );
+
+        if (!existingEdge && snapPreview.sourceHandle && snapPreview.targetHandle) {
+          storeInstance.addEdge({
+            id: `edge-dock-${Date.now()}`,
+            sourceNodeId: snapPreview.targetNodeId,
+            sourcePort: snapPreview.targetHandle,
+            targetNodeId: draggedNode.id,
+            targetPort: snapPreview.sourceHandle,
+            subcanvasId: store.currentSubcanvasId ?? undefined,
+          });
         }
       }
 
-      // Persist to store
+      setSnapPreview(null);
+
+      // Persist final position to store
       const existing = store.nodes[draggedNode.id];
       if (existing) {
         storeInstance.addNode({
@@ -205,7 +266,7 @@ export function AtollCanvas() {
         });
       }
     },
-    [nodes, store.nodes, storeInstance]
+    [snapPreview, store.nodes, store.edges, store.currentSubcanvasId, storeInstance]
   );
 
   const onConnect = useCallback(
@@ -223,10 +284,26 @@ export function AtollCanvas() {
     [storeInstance, store.currentSubcanvasId]
   );
 
+  // Combine actual nodes with the ghost snap preview node
+  const renderNodes = useMemo(() => {
+    if (!snapPreview) return nodes;
+    const ghostNode: Node = {
+      id: '__snap_preview__',
+      type: 'snapPreview',
+      position: { x: snapPreview.x, y: snapPreview.y },
+      style: { width: snapPreview.width, height: snapPreview.height },
+      selectable: false,
+      draggable: false,
+      data: {},
+      zIndex: -1,
+    };
+    return [...nodes, ghostNode];
+  }, [nodes, snapPreview]);
+
   return (
     <div className="w-full h-full bg-[#F8FAFC]">
       <ReactFlow
-        nodes={nodes}
+        nodes={renderNodes}
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
@@ -235,8 +312,7 @@ export function AtollCanvas() {
         onConnect={onConnect}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        snapToGrid={true}
-        snapGrid={[12, 12]}
+        snapToGrid={false}
         fitView
       >
         <Background
@@ -246,7 +322,7 @@ export function AtollCanvas() {
           size={1.2}
         />
         <Controls
-          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-lg !shadow-2xs overflow-hidden [&>button]:!bg-transparent [&>button]:!border-b [&>button]:!border-[#DDE6ED] [&>button]:!text-[#526D82] hover:[&>button]:!text-[#27374D] hover:[&>button]:!bg-[#DDE6ED]/40 [&>button_svg]:!fill-current !bottom-6 !left-6"
+          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-[3px] !shadow-2xs overflow-hidden [&>button]:!bg-transparent [&>button]:!border-b [&>button]:!border-[#DDE6ED] [&>button]:!text-[#526D82] hover:[&>button]:!text-[#27374D] hover:[&>button]:!bg-[#DDE6ED]/40 [&>button_svg]:!fill-current !bottom-6 !left-6"
         />
         <MiniMap
           nodeStrokeWidth={2}
@@ -257,7 +333,7 @@ export function AtollCanvas() {
             return '#27374D';
           }}
           maskColor="rgba(248, 250, 252, 0.75)"
-          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-lg !shadow-2xs overflow-hidden !bottom-6"
+          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-[3px] !shadow-2xs overflow-hidden !bottom-6"
         />
       </ReactFlow>
     </div>
