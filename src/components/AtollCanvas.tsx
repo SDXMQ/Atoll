@@ -17,7 +17,7 @@ import {
 import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { CustomNode } from './CustomNode';
 import { RemovableEdge } from './RemovableEdge';
-import { calculate4WayCenterSnap, areRectsDocked, Rect } from '../math/docking';
+import { calculate4WayCenterSnap, areRectsDocked, rerouteEdgesOnDock, Rect } from '../math/docking';
 import { PortPosition } from '../state/types';
 
 const nodeTypes = {
@@ -328,7 +328,23 @@ export function AtollCanvas() {
       if (snapPreview) {
         finalX = snapPreview.x;
         finalY = snapPreview.y;
-        // Notice: 스냅으로 맞닿은 면에는 노드 연결선을 생성하지 않음!
+
+        // 스냅 시 맞닿는 접촉면에 연결된 엣지가 있다면 블럭 외곽으로 자연스럽게 자동 재배치
+        if (snapPreview.sourceHandle && snapPreview.targetHandle) {
+          const allEdges = Object.values(store.edges);
+          const { updatedEdges, reroutedCount } = rerouteEdgesOnDock(allEdges, {
+            draggedNodeId: draggedNode.id,
+            draggedContactPort: snapPreview.sourceHandle,
+            targetNodeId: snapPreview.targetNodeId,
+            targetContactPort: snapPreview.targetHandle,
+          });
+
+          if (reroutedCount > 0) {
+            for (const edge of updatedEdges) {
+              storeInstance.addEdge(edge);
+            }
+          }
+        }
       }
 
       setSnapPreview(null);
@@ -369,7 +385,7 @@ export function AtollCanvas() {
       isDoubleDrag.current = false;
       clickHistory.current = { id: '', time: 0 };
     },
-    [snapPreview, store.nodes, storeInstance]
+    [snapPreview, store.nodes, store.edges, storeInstance]
   );
 
   const onConnect = useCallback(

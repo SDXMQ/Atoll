@@ -3,6 +3,8 @@
  * Pure TypeScript module for AABB Magnet Docking & Alignment Calculations.
  */
 
+import type { AtollEdge, PortPosition } from '../state/types';
+
 export interface Rect {
   x: number;
   y: number;
@@ -490,4 +492,142 @@ export function calculate4WayCenterSnap(
     alignment: 'center',
     guideline: best.guideline,
   };
+}
+
+export interface DockContactInfo {
+  draggedNodeId: string;
+  draggedContactPort: PortPosition;
+  targetNodeId: string;
+  targetContactPort: PortPosition;
+}
+
+/**
+ * Finds the best outer port for a node whose contact port is blocked by docking.
+ *
+ * For horizontal contact ('left' or 'right'):
+ * - Prefers 'top' if free, then 'bottom', then opposite side ('right'/'left').
+ *
+ * For vertical contact ('top' or 'bottom'):
+ * - Prefers 'right' if free, then 'left', then opposite side ('bottom'/'top').
+ */
+export function getBestAvailableOuterPort(
+  blockedPort: PortPosition,
+  usedPorts: Set<PortPosition>
+): PortPosition {
+  let candidates: PortPosition[];
+  if (blockedPort === 'left' || blockedPort === 'right') {
+    const opposite: PortPosition = blockedPort === 'left' ? 'right' : 'left';
+    candidates = ['top', 'bottom', opposite];
+  } else {
+    const opposite: PortPosition = blockedPort === 'top' ? 'bottom' : 'top';
+    candidates = ['right', 'left', opposite];
+  }
+
+  for (const candidate of candidates) {
+    if (!usedPorts.has(candidate)) {
+      return candidate;
+    }
+  }
+
+  return candidates[0];
+}
+
+/**
+ * Given all edges and docking contact information between two nodes,
+ * automatically reroutes any edges currently connected to touching contact ports
+ * to open outer ports so that wires do not get trapped between the docked faces.
+ */
+export function rerouteEdgesOnDock(
+  edges: AtollEdge[],
+  contact: DockContactInfo
+): { updatedEdges: AtollEdge[]; reroutedCount: number } {
+  const { draggedNodeId, draggedContactPort, targetNodeId, targetContactPort } = contact;
+
+  // Gather all currently used ports for each node
+  const usedPortsByNode = new Map<string, Set<PortPosition>>();
+  const getUsedPorts = (nodeId: string) => {
+    if (!usedPortsByNode.has(nodeId)) {
+      usedPortsByNode.set(nodeId, new Set<PortPosition>());
+    }
+    return usedPortsByNode.get(nodeId)!;
+  };
+
+  for (const edge of edges) {
+    const srcId = edge.sourceNodeId ?? edge.fromNodeId;
+    const srcPort = edge.sourcePort ?? edge.fromPort;
+    if (srcId && srcPort) {
+      getUsedPorts(srcId).add(srcPort);
+    }
+    const tgtId = edge.targetNodeId ?? edge.toNodeId;
+    const tgtPort = edge.targetPort ?? edge.toPort;
+    if (tgtId && tgtPort) {
+      getUsedPorts(tgtId).add(tgtPort);
+    }
+  }
+
+  let reroutedCount = 0;
+  const updatedEdges: AtollEdge[] = [];
+
+  for (const edge of edges) {
+    let modified = false;
+    let newEdge = { ...edge };
+
+    const srcId = edge.sourceNodeId ?? edge.fromNodeId;
+    const srcPort = edge.sourcePort ?? edge.fromPort;
+    const tgtId = edge.targetNodeId ?? edge.toNodeId;
+    const tgtPort = edge.targetPort ?? edge.toPort;
+
+    // Check draggedNode as source
+    if (srcId === draggedNodeId && srcPort === draggedContactPort) {
+      const used = getUsedPorts(draggedNodeId);
+      const newPort = getBestAvailableOuterPort(draggedContactPort, used);
+      used.delete(draggedContactPort);
+      used.add(newPort);
+      newEdge.sourcePort = newPort;
+      if (newEdge.fromPort) newEdge.fromPort = newPort;
+      modified = true;
+    }
+
+    // Check draggedNode as target
+    if (tgtId === draggedNodeId && tgtPort === draggedContactPort) {
+      const used = getUsedPorts(draggedNodeId);
+      const newPort = getBestAvailableOuterPort(draggedContactPort, used);
+      used.delete(draggedContactPort);
+      used.add(newPort);
+      newEdge.targetPort = newPort;
+      if (newEdge.toPort) newEdge.toPort = newPort;
+      modified = true;
+    }
+
+    // Check targetNode as source
+    if (srcId === targetNodeId && srcPort === targetContactPort) {
+      const used = getUsedPorts(targetNodeId);
+      const newPort = getBestAvailableOuterPort(targetContactPort, used);
+      used.delete(targetContactPort);
+      used.add(newPort);
+      newEdge.sourcePort = newPort;
+      if (newEdge.fromPort) newEdge.fromPort = newPort;
+      modified = true;
+    }
+
+    // Check targetNode as target
+    if (tgtId === targetNodeId && tgtPort === targetContactPort) {
+      const used = getUsedPorts(targetNodeId);
+      const newPort = getBestAvailableOuterPort(targetContactPort, used);
+      used.delete(targetContactPort);
+      used.add(newPort);
+      newEdge.targetPort = newPort;
+      if (newEdge.toPort) newEdge.toPort = newPort;
+      modified = true;
+    }
+
+    if (modified) {
+      reroutedCount++;
+      updatedEdges.push(newEdge);
+    } else {
+      updatedEdges.push(edge);
+    }
+  }
+
+  return { updatedEdges, reroutedCount };
 }

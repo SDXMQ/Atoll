@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { calculateAABBDockSnap, calculate4WayCenterSnap, areRectsDocked, Rect } from '../src/math/docking';
+import {
+  calculateAABBDockSnap,
+  calculate4WayCenterSnap,
+  areRectsDocked,
+  rerouteEdgesOnDock,
+  getBestAvailableOuterPort,
+  Rect,
+} from '../src/math/docking';
+import type { AtollEdge } from '../src/state/types';
 
 describe('AABB Magnet Dock Snap Math (calculateAABBDockSnap)', () => {
   const target: Rect = { x: 100, y: 100, width: 200, height: 100 };
@@ -279,6 +287,114 @@ describe('AABB Magnet Dock Snap Math (calculateAABBDockSnap)', () => {
       const farAway = { ...drag, x: 500, y: 500 };
       const res = calculate4WayCenterSnap(farAway, target, 40);
       expect(res.isSnapped).toBe(false);
+    });
+  });
+
+  describe('Edge Auto-Rerouting on Docking (rerouteEdgesOnDock)', () => {
+    describe('getBestAvailableOuterPort', () => {
+      it('chooses top when horizontal contact occurs and top is free', () => {
+        const port = getBestAvailableOuterPort('right', new Set());
+        expect(port).toBe('top');
+      });
+
+      it('chooses bottom when horizontal contact occurs and top is already occupied', () => {
+        const port = getBestAvailableOuterPort('right', new Set(['top']));
+        expect(port).toBe('bottom');
+      });
+
+      it('chooses opposite side (left) when horizontal contact occurs and both top & bottom are occupied', () => {
+        const port = getBestAvailableOuterPort('right', new Set(['top', 'bottom']));
+        expect(port).toBe('left');
+      });
+
+      it('chooses right when vertical contact occurs and right is free', () => {
+        const port = getBestAvailableOuterPort('bottom', new Set());
+        expect(port).toBe('right');
+      });
+
+      it('chooses left when vertical contact occurs and right is occupied', () => {
+        const port = getBestAvailableOuterPort('bottom', new Set(['right']));
+        expect(port).toBe('left');
+      });
+
+      it('chooses opposite side (top) when vertical contact occurs and both right & left are occupied', () => {
+        const port = getBestAvailableOuterPort('bottom', new Set(['right', 'left']));
+        expect(port).toBe('top');
+      });
+    });
+
+    describe('rerouteEdgesOnDock Execution', () => {
+      it('reroutes edge trapped on target right face and dragged left face smoothly to outer ports', () => {
+        const edges: AtollEdge[] = [
+          // Trapped edge on targetNode right port
+          {
+            id: 'edge-1',
+            sourceNodeId: 'node-target',
+            sourcePort: 'right',
+            targetNodeId: 'node-other-1',
+            targetPort: 'left',
+          },
+          // Trapped edge on draggedNode left port
+          {
+            id: 'edge-2',
+            sourceNodeId: 'node-other-2',
+            sourcePort: 'right',
+            targetNodeId: 'node-dragged',
+            targetPort: 'left',
+          },
+          // Unrelated edge
+          {
+            id: 'edge-3',
+            sourceNodeId: 'node-unrelated',
+            sourcePort: 'bottom',
+            targetNodeId: 'node-other-3',
+            targetPort: 'top',
+          },
+        ];
+
+        const { updatedEdges, reroutedCount } = rerouteEdgesOnDock(edges, {
+          targetNodeId: 'node-target',
+          targetContactPort: 'right',
+          draggedNodeId: 'node-dragged',
+          draggedContactPort: 'left',
+        });
+
+        expect(reroutedCount).toBe(2);
+
+        const edge1 = updatedEdges.find((e) => e.id === 'edge-1');
+        expect(edge1?.sourcePort).toBe('top'); // Moved out of right to top!
+        expect(edge1?.targetPort).toBe('left');
+
+        const edge2 = updatedEdges.find((e) => e.id === 'edge-2');
+        expect(edge2?.targetPort).toBe('top'); // Moved out of left to top!
+        expect(edge2?.sourcePort).toBe('right');
+
+        const edge3 = updatedEdges.find((e) => e.id === 'edge-3');
+        expect(edge3?.sourcePort).toBe('bottom');
+        expect(edge3?.targetPort).toBe('top');
+      });
+
+      it('returns 0 reroutedCount and leaves edges untouched when no edges occupy contact ports', () => {
+        const edges: AtollEdge[] = [
+          {
+            id: 'edge-1',
+            sourceNodeId: 'node-target',
+            sourcePort: 'top',
+            targetNodeId: 'node-other',
+            targetPort: 'bottom',
+          },
+        ];
+
+        const { updatedEdges, reroutedCount } = rerouteEdgesOnDock(edges, {
+          targetNodeId: 'node-target',
+          targetContactPort: 'right',
+          draggedNodeId: 'node-dragged',
+          draggedContactPort: 'left',
+        });
+
+        expect(reroutedCount).toBe(0);
+        expect(updatedEdges[0].sourcePort).toBe('top');
+      });
     });
   });
 });
