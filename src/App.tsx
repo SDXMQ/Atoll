@@ -3,29 +3,43 @@ import { AtollCanvas } from './components/AtollCanvas';
 import { TopNavbar } from './components/TopNavbar';
 import { QuickCaptureBar } from './components/QuickCaptureBar';
 import { BalloonVault } from './components/BalloonVault';
+import { LandingCapture } from './components/LandingCapture';
 import { Toaster } from 'sonner';
 
 export default function App() {
-  const [quickCaptureOpen, setQuickCaptureOpen] = useState(true);
+  const [showLanding, setShowLanding] = useState(true);
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
 
   return (
     <div
-      className="w-screen h-screen relative overflow-hidden text-white bg-[#09090b] font-sans"
+      className="w-screen h-screen relative overflow-hidden text-[#27374D] bg-[#F8FAFC] font-sans select-none"
       data-vaul-drawer-wrapper=""
     >
-      <TopNavbar onOpenQuickCapture={() => setQuickCaptureOpen(true)} />
-      <AtollCanvas />
-      <QuickCaptureBar
-        open={quickCaptureOpen}
-        onOpenChange={setQuickCaptureOpen}
-      />
-      <BalloonVault />
+      {/* 1. Initial Thought Capture Landing View */}
+      {showLanding ? (
+        <LandingCapture onDismiss={() => setShowLanding(false)} />
+      ) : (
+        <>
+          {/* 2 & 3. Idea Canvas & Subpage View */}
+          <TopNavbar
+            onOpenQuickCapture={() => setQuickCaptureOpen(true)}
+            onOpenLanding={() => setShowLanding(true)}
+          />
+          <AtollCanvas />
+          <QuickCaptureBar
+            open={quickCaptureOpen}
+            onOpenChange={setQuickCaptureOpen}
+          />
+          <BalloonVault />
+        </>
+      )}
+
       <Toaster
-        theme="dark"
+        theme="light"
         position="bottom-left"
         toastOptions={{
           className:
-            '!bg-zinc-900/95 !text-white !border-white/10 !backdrop-blur-xl !shadow-2xl !rounded-xl',
+            '!bg-white !text-[#27374D] !border-[#DDE6ED] !shadow-xl !rounded-xl !text-xs',
         }}
       />
     </div>
