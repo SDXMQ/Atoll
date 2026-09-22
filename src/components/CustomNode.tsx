@@ -18,6 +18,8 @@ import {
   Link as LinkIcon,
   Plus,
   ExternalLink,
+  FolderOpen,
+  Share2,
 } from 'lucide-react';
 import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { AtollNode, PortPosition } from '../state/types';
@@ -191,7 +193,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     toast.success(`'${direction}' 방향으로 연관 아이디어 블럭이 연결되었습니다!`);
   };
 
-  // Create Symbolic Link
+  // Create Symbolic Link (current canvas)
   const handleCreateSymbolicLink = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     const linkId = `symlink-${Date.now()}`;
@@ -207,7 +209,68 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       symbolicTargetId: targetId,
     });
 
-    toast.success('심볼릭 링크 블럭이 생성되었습니다. (내용이 원본과 동기화됩니다)');
+    toast.success('심볼릭 링크 블럭이 생성되었습니다. (내용이 원본과 실시간 동기화됩니다)');
+  };
+
+  // Cross-page Symbolic Link distribution (다중 소속성 보장)
+  const handleSendSymbolicLinkToPage = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const subcanvases = store.subcanvases || {};
+    const subList = Object.values(subcanvases);
+
+    const promptText =
+      '심볼릭 링크를 보낼 목적지 페이지 번호를 선택하세요:\n0: 메인 페이지 (Root)\n' +
+      subList.map((s, idx) => `${idx + 1}: ${s.title}`).join('\n');
+
+    const input = prompt(promptText, '0');
+    if (input === null) return;
+
+    const num = parseInt(input, 10);
+    const destSubId = num === 0 ? null : subList[num - 1]?.id ?? null;
+    const destName = num === 0 ? '메인 페이지' : subList[num - 1]?.title || '하위 페이지';
+
+    const linkId = `symlink-${Date.now()}`;
+    const targetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
+
+    storeInstance.addNode({
+      ...nodeData,
+      id: linkId,
+      subcanvasId: destSubId ?? undefined,
+      x: 200 + Math.random() * 80,
+      y: 150 + Math.random() * 80,
+      title: nodeData.title,
+      isSymbolicLink: true,
+      symbolicTargetId: targetId,
+    });
+
+    toast.success(`'${destName}'에 심볼릭 링크가 성공적으로 공유되었습니다!`);
+  };
+
+  // Enter or Create Nested Subpage for this block
+  const handleEnterSubpage = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const subcanvases = store.subcanvases || {};
+    const existingSub = Object.values(subcanvases).find(
+      (s) => s.id === `sub-${id}` || s.title === nodeData.title
+    );
+
+    if (existingSub) {
+      storeInstance.enterSubcanvas(existingSub.id);
+      toast.success(`'${existingSub.title}' 하위 페이지로 이동했습니다.`);
+    } else {
+      const subId = `sub-${id}`;
+      (storeInstance as any).state.subcanvases = {
+        ...subcanvases,
+        [subId]: {
+          id: subId,
+          parentSubcanvasId: store.currentSubcanvasId ?? null,
+          title: nodeData.title || '하위 페이지',
+          nodeIds: [],
+        },
+      };
+      storeInstance.enterSubcanvas(subId);
+      toast.success(`'${nodeData.title || '새 하위 페이지'}' 공간으로 진입했습니다.`);
+    }
   };
 
   const handleRunCode = async (e?: React.MouseEvent) => {
@@ -407,6 +470,10 @@ export function CustomNode({ id, data, selected }: NodeProps) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
               <DropdownMenuLabel>블럭 관리</DropdownMenuLabel>
+              <DropdownMenuItem onClick={handleEnterSubpage}>
+                <FolderOpen className="w-3.5 h-3.5 mr-1 text-[#27374D]" />
+                하위 페이지 열기
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setIsEditingTitle(true)}>
                 <Edit3 className="w-3.5 h-3.5 mr-1" />
                 제목 수정
@@ -414,6 +481,10 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               <DropdownMenuItem onClick={handleCreateSymbolicLink}>
                 <LinkIcon className="w-3.5 h-3.5 mr-1 text-[#27374D]" />
                 심볼릭 링크 복사
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleSendSymbolicLinkToPage}>
+                <Share2 className="w-3.5 h-3.5 mr-1 text-[#526D82]" />
+                다른 페이지로 링크 공유
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleDuplicate}>
                 <Copy className="w-3.5 h-3.5 mr-1" />
