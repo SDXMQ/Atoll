@@ -149,7 +149,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
       </header>
 
       {/* Main Centered Section (ChatGPT Style Visual Center) */}
-      <main className="w-full max-w-xl mx-auto flex flex-col items-center justify-center px-4 -mt-6 sm:-mt-10">
+      <main className="w-full max-w-2xl mx-auto flex flex-col items-center justify-center px-4 -mt-6 sm:-mt-10">
         {/* Atoll Hero Typography - Enlarged */}
         <h1 className="text-5xl sm:text-6xl md:text-7xl font-mono font-bold tracking-tight text-[#27374D] mb-2.5 text-center select-none">
           Atoll
@@ -159,10 +159,10 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
         </p>
 
         {/* Rounded Input Capsule Box */}
-        <div className="w-full bg-white rounded-full border border-[#DDE6ED] shadow-sm hover:shadow focus-within:shadow-md focus-within:border-[#526D82] transition-all px-6 sm:px-10 py-3 sm:py-4 min-h-[64px] flex flex-col justify-center gap-2">
+        <div className="w-full bg-white rounded-3xl sm:rounded-full border border-[#DDE6ED] shadow-sm hover:shadow focus-within:shadow-md focus-within:border-[#526D82] transition-all px-5 sm:px-8 py-2.5 sm:py-3.5 flex flex-col gap-2">
           {/* Attached Media Section */}
           {attachedMedia && (
-            <div className="flex items-center gap-2 px-3 py-2 bg-[#F8FAFC] border border-[#DDE6ED] rounded-xl text-xs sm:text-sm mb-1">
+            <div className="flex items-center gap-2 px-3 py-2 bg-[#F8FAFC] border border-[#DDE6ED] rounded-xl text-xs sm:text-sm">
               {attachedMedia.type === 'image' && (
                 <ImageIcon className="w-4 h-4 text-[#526D82] shrink-0" />
               )}
@@ -202,14 +202,14 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
             </div>
           )}
 
-          {/* Inline Input Row: [+] Button, Auto-expanding Textarea, Send Button (Vertical Centered with Generous Margins) */}
-          <div className="flex items-center gap-3.5 sm:gap-5 w-full">
-            {/* Left: + Button for Multimedia (가운데 쪽으로 쑥 들어온 위치) */}
+          {/* Inline Input Row: [+] Button, Auto-expanding Textarea, Send Button (Vertical Centered) */}
+          <div className="flex items-center gap-3 sm:gap-4 w-full">
+            {/* Left: + Button for Multimedia (중앙 쪽으로 여백 확보) */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="w-10 h-10 rounded-full shrink-0 border border-[#DDE6ED] hover:border-[#526D82] text-[#526D82] hover:text-[#27374D] hover:bg-[#F8FAFC] flex items-center justify-center transition-all cursor-pointer shadow-2xs"
+                  className="w-10 h-10 ml-1 sm:ml-2 rounded-full shrink-0 border border-[#DDE6ED] hover:border-[#526D82] text-[#526D82] hover:text-[#27374D] hover:bg-[#F8FAFC] flex items-center justify-center transition-all cursor-pointer"
                   title="멀티미디어 추가"
                 >
                   <Plus className="w-5 h-5" />
@@ -240,7 +240,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/* Center: Auto-expanding Textarea (상자 테두리와 충분한 마진이 확보된 수직 정렬 텍스트) */}
+            {/* Center: Auto-expanding Textarea (완벽한 수직 중앙 정렬: py-0, leading-7, h-7) */}
             <textarea
               ref={textareaRef}
               value={content}
@@ -253,15 +253,15 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               }
               rows={1}
               style={{ minHeight: '28px', height: '28px' }}
-              className="flex-1 resize-none py-0.5 px-2 text-base sm:text-lg text-[#27374D] bg-transparent border-none outline-none leading-7 placeholder:text-[#9DB2BF] max-h-48 overflow-y-auto block my-auto"
+              className="flex-1 resize-none py-0 px-2 text-base sm:text-lg text-[#27374D] bg-transparent border-none outline-none leading-7 placeholder:text-[#9DB2BF] max-h-48 overflow-y-auto block"
             />
 
-            {/* Right: Circular Send Button (가운데 쪽으로 쑥 들어온 위치) */}
+            {/* Right: Circular Send Button (중앙 쪽으로 여백 확보) */}
             <button
               type="button"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-all shadow-xs ${
+              className={`w-10 h-10 mr-1 sm:mr-2 rounded-full shrink-0 flex items-center justify-center transition-all shadow-xs ${
                 canSubmit
                   ? 'bg-[#27374D] text-white hover:bg-[#526D82] cursor-pointer'
                   : 'bg-[#DDE6ED] text-[#9DB2BF] cursor-not-allowed opacity-60'
