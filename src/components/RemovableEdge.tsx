@@ -21,6 +21,7 @@ export function RemovableEdge({
     sourcePosition,
     targetX,
     targetY,
+    targetPosition,
     borderRadius: 6,
     offset: 12,
   });
