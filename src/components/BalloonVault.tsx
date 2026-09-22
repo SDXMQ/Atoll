@@ -8,8 +8,13 @@ export function BalloonVault() {
   return (
     <Drawer.Root direction="bottom" shouldScaleBackground>
       <Drawer.Trigger asChild>
-        <button className="fixed bottom-8 right-8 z-[400] w-14 h-14 bg-zinc-800/80 hover:bg-zinc-700/80 backdrop-blur-md rounded-full shadow-lg border border-white/10 flex items-center justify-center transition-transform hover:scale-105 active:scale-95 text-white">
-          <Package2 className="w-6 h-6" />
+        <button 
+          aria-label="보관함 열기"
+          title="보관함 (Vault)"
+          className="fixed bottom-8 right-8 z-[400] px-4 h-12 bg-zinc-800/90 hover:bg-zinc-700/90 backdrop-blur-xl rounded-full shadow-2xl border border-white/15 flex items-center gap-2 transition-all hover:scale-105 active:scale-95 text-white"
+        >
+          <Package2 className="w-5 h-5 text-lime-400" />
+          <span className="text-sm font-medium pr-1">창고</span>
         </button>
       </Drawer.Trigger>
       

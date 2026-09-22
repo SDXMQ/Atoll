@@ -5,10 +5,17 @@ import { AtollState } from '../state/types';
 // Global singleton instance for the app
 export const globalStore = new AtollStore();
 
+let cachedSnapshot: AtollState = globalStore.getState();
+
 export function useAtollStore(): AtollState {
   return useSyncExternalStore(
-    (onStoreChange) => globalStore.subscribe(onStoreChange),
-    () => globalStore.getState()
+    (onStoreChange) => {
+      return globalStore.subscribe(() => {
+        cachedSnapshot = globalStore.getState();
+        onStoreChange();
+      });
+    },
+    () => cachedSnapshot
   );
 }
 
