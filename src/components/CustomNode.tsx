@@ -165,68 +165,64 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     toast.success('미디어 링크가 업데이트되었습니다.');
   };
 
-  // 4-Way Directional Snap Creation
-  const handleSnapCreate = (direction: PortPosition, e: React.MouseEvent) => {
-    e.stopPropagation();
+  // Unified 4-Way Directional Docked Creation (Click = Snap Block, Drag = Wire)
+  const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
 
+  const handleAnchorPointerDown = (e: React.MouseEvent) => {
+    pointerDownPos.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const handleSnapCreateDocked = (direction: PortPosition) => {
     const nodeWidth = nodeData.width || 260;
     const nodeHeight = nodeData.height || 140;
-    const gap = 48;
 
     let nextX = nodeData.x;
     let nextY = nodeData.y;
-    let sourcePort: PortPosition = 'right';
-    let targetPort: PortPosition = 'left';
 
     if (direction === 'right') {
-      nextX = nodeData.x + nodeWidth + gap;
+      nextX = nodeData.x + nodeWidth;
       nextY = nodeData.y;
-      sourcePort = 'right';
-      targetPort = 'left';
+    } else if (direction === 'left') {
+      nextX = nodeData.x - nodeWidth;
+      nextY = nodeData.y;
     } else if (direction === 'bottom') {
       nextX = nodeData.x;
-      nextY = nodeData.y + nodeHeight + gap;
-      sourcePort = 'bottom';
-      targetPort = 'top';
-    } else if (direction === 'left') {
-      nextX = nodeData.x - nodeWidth - gap;
-      nextY = nodeData.y;
-      sourcePort = 'left';
-      targetPort = 'right';
+      nextY = nodeData.y + nodeHeight;
     } else if (direction === 'top') {
       nextX = nodeData.x;
-      nextY = nodeData.y - nodeHeight - gap;
-      sourcePort = 'top';
-      targetPort = 'bottom';
+      nextY = nodeData.y - nodeHeight;
     }
 
     const newNodeId = `block-${Date.now()}`;
     const newTitle = `연관: ${nodeData.title || '아이디어'}`;
 
-    // 1. Add new snapped node
+    // 딱 맞닿는 합체(스냅) 블럭 생성 (중간 와이어 없이 완벽 도킹)
     storeInstance.addNode({
       id: newNodeId,
       type: 'memo',
       x: nextX,
       y: nextY,
-      width: 240,
-      height: 120,
+      width: nodeWidth,
+      height: nodeHeight,
       title: newTitle,
       content: '',
       subcanvasId: nodeData.subcanvasId,
     });
 
-    // 2. Add connecting edge
-    storeInstance.addEdge({
-      id: `edge-${Date.now()}`,
-      sourceNodeId: id,
-      sourcePort,
-      targetNodeId: newNodeId,
-      targetPort,
-      subcanvasId: nodeData.subcanvasId,
-    });
+    toast.success(`'${direction}' 방향으로 합체 블럭이 생성되었습니다!`);
+  };
 
-    toast.success(`'${direction}' 방향으로 연관 아이디어 블럭이 연결되었습니다!`);
+  const handleAnchorClick = (direction: PortPosition, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (pointerDownPos.current) {
+      const dx = Math.abs(e.clientX - pointerDownPos.current.x);
+      const dy = Math.abs(e.clientY - pointerDownPos.current.y);
+      if (dx > 4 || dy > 4) {
+        // 드래그 제스처인 경우 클릭 무시 (와이어 연결에 양보)
+        return;
+      }
+    }
+    handleSnapCreateDocked(direction);
   };
 
   // Create Symbolic Link (current canvas)
@@ -429,74 +425,82 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           : 'border-[#DDE6ED] hover:border-[#9DB2BF]'
       }`}
     >
-      {/* 4-Way Anchor Ports & Snap Creation Buttons */}
+      {/* 4-Way Unified Anchor Ports (Click: Snap Block, Drag: Wire) */}
       {/* TOP */}
-      <div className="absolute -top-3 left-1/2 -translate-x-1/2 flex flex-col items-center">
-        <Handle
-          type="target"
-          position={Position.Top}
-          id="top"
-          className="!w-2.5 !h-2.5 !bg-[#9DB2BF] !border !border-white transition-transform group-hover:scale-125 hover:!bg-[#27374D]"
-        />
-        <button
-          onClick={(e) => handleSnapCreate('top', e)}
-          title="상단 스냅"
-          className="opacity-0 group-hover:opacity-100 transition-opacity w-3.5 h-3.5 rounded-[2px] bg-[#27374D] text-white flex items-center justify-center -mt-5 hover:scale-110 shadow-xs"
-        >
-          <Plus className="w-2.5 h-2.5" />
-        </button>
-      </div>
+      <Handle
+        type="source"
+        position={Position.Top}
+        id="top"
+        onMouseDown={handleAnchorPointerDown}
+        onClick={(e) => handleAnchorClick('top', e)}
+        title="클릭: 상단 합체 블럭 생성 | 드래그: 노드 연결선"
+        className="!w-3.5 !h-3.5 !rounded-[2px] !bg-[#9DB2BF] hover:!bg-[#27374D] !border !border-white !shadow-2xs transition-all flex items-center justify-center cursor-pointer group-hover:scale-110 !z-20"
+      >
+        <Plus className="w-2.5 h-2.5 text-white pointer-events-none opacity-80" />
+      </Handle>
+      <Handle
+        type="target"
+        position={Position.Top}
+        id="top"
+        className="!w-3.5 !h-3.5 !opacity-0 !z-10"
+      />
 
       {/* RIGHT */}
-      <div className="absolute -right-3 top-1/2 -translate-y-1/2 flex items-center">
-        <Handle
-          type="source"
-          position={Position.Right}
-          id="right"
-          className="!w-2.5 !h-2.5 !bg-[#9DB2BF] !border !border-white transition-transform group-hover:scale-125 hover:!bg-[#27374D]"
-        />
-        <button
-          onClick={(e) => handleSnapCreate('right', e)}
-          title="우측 스냅"
-          className="opacity-0 group-hover:opacity-100 transition-opacity w-3.5 h-3.5 rounded-[2px] bg-[#27374D] text-white flex items-center justify-center ml-1.5 hover:scale-110 shadow-xs"
-        >
-          <Plus className="w-2.5 h-2.5" />
-        </button>
-      </div>
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="right"
+        onMouseDown={handleAnchorPointerDown}
+        onClick={(e) => handleAnchorClick('right', e)}
+        title="클릭: 우측 합체 블럭 생성 | 드래그: 노드 연결선"
+        className="!w-3.5 !h-3.5 !rounded-[2px] !bg-[#9DB2BF] hover:!bg-[#27374D] !border !border-white !shadow-2xs transition-all flex items-center justify-center cursor-pointer group-hover:scale-110 !z-20"
+      >
+        <Plus className="w-2.5 h-2.5 text-white pointer-events-none opacity-80" />
+      </Handle>
+      <Handle
+        type="target"
+        position={Position.Right}
+        id="right"
+        className="!w-3.5 !h-3.5 !opacity-0 !z-10"
+      />
 
       {/* BOTTOM */}
-      <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center">
-        <Handle
-          type="source"
-          position={Position.Bottom}
-          id="bottom"
-          className="!w-2.5 !h-2.5 !bg-[#9DB2BF] !border !border-white transition-transform group-hover:scale-125 hover:!bg-[#27374D]"
-        />
-        <button
-          onClick={(e) => handleSnapCreate('bottom', e)}
-          title="하단 스냅"
-          className="opacity-0 group-hover:opacity-100 transition-opacity w-3.5 h-3.5 rounded-[2px] bg-[#27374D] text-white flex items-center justify-center mt-1.5 hover:scale-110 shadow-xs"
-        >
-          <Plus className="w-2.5 h-2.5" />
-        </button>
-      </div>
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="bottom"
+        onMouseDown={handleAnchorPointerDown}
+        onClick={(e) => handleAnchorClick('bottom', e)}
+        title="클릭: 하단 합체 블럭 생성 | 드래그: 노드 연결선"
+        className="!w-3.5 !h-3.5 !rounded-[2px] !bg-[#9DB2BF] hover:!bg-[#27374D] !border !border-white !shadow-2xs transition-all flex items-center justify-center cursor-pointer group-hover:scale-110 !z-20"
+      >
+        <Plus className="w-2.5 h-2.5 text-white pointer-events-none opacity-80" />
+      </Handle>
+      <Handle
+        type="target"
+        position={Position.Bottom}
+        id="bottom"
+        className="!w-3.5 !h-3.5 !opacity-0 !z-10"
+      />
 
       {/* LEFT */}
-      <div className="absolute -left-3 top-1/2 -translate-y-1/2 flex items-center">
-        <button
-          onClick={(e) => handleSnapCreate('left', e)}
-          title="좌측 스냅"
-          className="opacity-0 group-hover:opacity-100 transition-opacity w-3.5 h-3.5 rounded-[2px] bg-[#27374D] text-white flex items-center justify-center mr-1.5 hover:scale-110 shadow-xs"
-        >
-          <Plus className="w-2.5 h-2.5" />
-        </button>
-        <Handle
-          type="target"
-          position={Position.Left}
-          id="left"
-          className="!w-2.5 !h-2.5 !bg-[#9DB2BF] !border !border-white transition-transform group-hover:scale-125 hover:!bg-[#27374D]"
-        />
-      </div>
+      <Handle
+        type="source"
+        position={Position.Left}
+        id="left"
+        onMouseDown={handleAnchorPointerDown}
+        onClick={(e) => handleAnchorClick('left', e)}
+        title="클릭: 좌측 합체 블럭 생성 | 드래그: 노드 연결선"
+        className="!w-3.5 !h-3.5 !rounded-[2px] !bg-[#9DB2BF] hover:!bg-[#27374D] !border !border-white !shadow-2xs transition-all flex items-center justify-center cursor-pointer group-hover:scale-110 !z-20"
+      >
+        <Plus className="w-2.5 h-2.5 text-white pointer-events-none opacity-80" />
+      </Handle>
+      <Handle
+        type="target"
+        position={Position.Left}
+        id="left"
+        className="!w-3.5 !h-3.5 !opacity-0 !z-10"
+      />
 
       {/* Header Bar */}
       <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-[#DDE6ED]">
