@@ -4,24 +4,26 @@ import { Slot } from 'radix-ui';
 import { cn } from '../../lib/utils';
 
 export const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-all duration-200 outline-none select-none disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:w-4 [&_svg:not([class*="size-"])]:h-4',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-all duration-150 outline-none select-none disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:w-4 [&_svg:not([class*="size-"])]:h-4',
   {
     variants: {
       variant: {
         default:
-          'bg-zinc-800/80 hover:bg-zinc-700/90 text-white border border-white/10 shadow-md backdrop-blur-md hover:border-white/20',
+          'bg-white hover:bg-[#DDE6ED]/70 text-[#27374D] border border-[#DDE6ED] shadow-xs hover:border-[#9DB2BF]/60',
+        primary:
+          'bg-[#27374D] hover:bg-[#526D82] text-white font-medium shadow-sm hover:shadow',
         lime:
-          'bg-lime-400 hover:bg-lime-300 text-zinc-950 font-semibold shadow-lg shadow-lime-400/20 hover:shadow-lime-400/30 border border-lime-300',
+          'bg-[#27374D] hover:bg-[#526D82] text-white font-medium shadow-sm',
         secondary:
-          'bg-zinc-900/60 hover:bg-zinc-800/80 text-zinc-300 hover:text-white border border-white/5',
+          'bg-[#DDE6ED]/80 hover:bg-[#DDE6ED] text-[#27374D] border border-transparent',
         outline:
-          'border border-white/15 bg-transparent hover:bg-white/10 text-zinc-200 hover:text-white',
+          'border border-[#9DB2BF]/60 bg-white/80 hover:bg-[#DDE6ED]/60 text-[#27374D] shadow-xs',
         ghost:
-          'hover:bg-white/10 text-zinc-400 hover:text-white',
+          'hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D]',
         destructive:
-          'bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/20',
+          'bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200',
         glass:
-          'bg-zinc-900/70 hover:bg-zinc-800/80 text-white border border-white/10 backdrop-blur-xl shadow-2xl hover:border-lime-400/40',
+          'bg-white/90 hover:bg-white text-[#27374D] border border-[#DDE6ED] backdrop-blur-md shadow-xs hover:border-[#9DB2BF]',
       },
       size: {
         default: 'h-9 px-3.5 py-2',

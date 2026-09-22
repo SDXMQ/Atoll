@@ -31,56 +31,63 @@ html, body, #root {
 /* 2. Root Design Tokens
    ========================================================================== */
 :root {
-  /* Colors */
-  --bg-obsidian: #09090b;
-  --bg-obsidian-subtle: #121216;
-  --bg-obsidian-elevated: #18181f;
+  /* Slate Palette (#27374D, #526D82, #9DB2BF, #DDE6ED) */
+  --slate-navy: #27374D;
+  --slate-blue: #526D82;
+  --slate-light: #9DB2BF;
+  --slate-pale: #DDE6ED;
+  --slate-paper: #FFFFFF;
 
-  --surface-glass-base: rgba(18, 18, 22, 0.72);
-  --surface-glass-hover: rgba(26, 26, 34, 0.82);
-  --surface-glass-active: rgba(30, 30, 42, 0.90);
-  --surface-glass-subtle: rgba(18, 18, 22, 0.40);
-  --surface-glass-docked: rgba(18, 18, 22, 0.35);
+  /* Surfaces & Backgrounds */
+  --bg-obsidian: #F8FAFC;
+  --bg-obsidian-subtle: #F1F5F9;
+  --bg-obsidian-elevated: #FFFFFF;
 
-  --border-glass-subtle: rgba(255, 255, 255, 0.06);
-  --border-glass: rgba(255, 255, 255, 0.12);
-  --border-glass-fresnel: rgba(255, 255, 255, 0.28);
-  --border-glass-bright: rgba(255, 255, 255, 0.42);
+  --surface-glass-base: rgba(255, 255, 255, 0.88);
+  --surface-glass-hover: rgba(255, 255, 255, 0.96);
+  --surface-glass-active: #FFFFFF;
+  --surface-glass-subtle: rgba(221, 230, 237, 0.45);
+  --surface-glass-docked: rgba(221, 230, 237, 0.35);
 
-  --accent-lime: #a3e635;
-  --accent-lime-bright: #ccff00;
-  --accent-lime-dim: rgba(163, 230, 53, 0.18);
-  --accent-lime-glow: rgba(163, 230, 53, 0.45);
+  --border-glass-subtle: rgba(157, 178, 191, 0.35);
+  --border-glass: #9DB2BF;
+  --border-glass-fresnel: #526D82;
+  --border-glass-bright: #27374D;
 
-  --accent-amber: #fbbf24;
-  --accent-amber-dim: rgba(251, 191, 36, 0.18);
-  --accent-amber-glow: rgba(251, 191, 36, 0.35);
+  --accent-lime: #27374D;
+  --accent-lime-bright: #526D82;
+  --accent-lime-dim: rgba(39, 55, 77, 0.12);
+  --accent-lime-glow: rgba(39, 55, 77, 0.25);
 
-  --accent-cyan: #38bdf8;
-  --accent-cyan-dim: rgba(56, 189, 248, 0.18);
-  --accent-cyan-glow: rgba(56, 189, 248, 0.35);
+  --accent-amber: #d97706;
+  --accent-amber-dim: rgba(217, 119, 6, 0.12);
+  --accent-amber-glow: rgba(217, 119, 6, 0.25);
 
-  --accent-purple: #a855f7;
-  --accent-purple-dim: rgba(168, 85, 247, 0.18);
-  --accent-purple-glow: rgba(168, 85, 247, 0.35);
+  --accent-cyan: #0284c7;
+  --accent-cyan-dim: rgba(2, 132, 199, 0.12);
+  --accent-cyan-glow: rgba(2, 132, 199, 0.25);
 
-  --accent-coral: #f43f5e;
-  --accent-coral-dim: rgba(244, 63, 94, 0.18);
+  --accent-purple: #7c3aed;
+  --accent-purple-dim: rgba(124, 58, 237, 0.12);
+  --accent-purple-glow: rgba(124, 58, 237, 0.25);
 
-  --text-primary: #f4f4f5;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
-  --text-faint: #3f3f46;
-  --text-inverse: #09090b;
+  --accent-coral: #e11d48;
+  --accent-coral-dim: rgba(225, 29, 72, 0.12);
+
+  --text-primary: #27374D;
+  --text-secondary: #526D82;
+  --text-muted: #9DB2BF;
+  --text-faint: #cbd5e1;
+  --text-inverse: #FFFFFF;
 
   /* 24px Dot Matrix Grid */
   --grid-base-size: 24px;
   --grid-size: 24px;
   --grid-offset-x: 0px;
   --grid-offset-y: 0px;
-  --grid-dot-color: rgba(255, 255, 255, 0.10);
+  --grid-dot-color: rgba(82, 109, 130, 0.22);
   --grid-dot-radius: 1.2px;
-  --grid-dot-opacity: 0.10;
+  --grid-dot-opacity: 0.22;
 
   /* Geometry */
   --port-diameter: 10px;
