@@ -5,8 +5,24 @@ import { Sparkles, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 
-export function QuickCaptureBar() {
-  const [open, setOpen] = useState(true);
+interface QuickCaptureBarProps {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}
+
+export function QuickCaptureBar({ open: controlledOpen, onOpenChange }: QuickCaptureBarProps) {
+  const [internalOpen, setInternalOpen] = useState(true);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
+
+  const setOpen = (newOpen: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof newOpen === 'function' ? newOpen(open) : newOpen;
+    if (!isControlled) {
+      setInternalOpen(resolved);
+    }
+    onOpenChange?.(resolved);
+  };
+
   const [inputValue, setInputValue] = useState('');
   const store = useAtollStoreInstance();
 
@@ -22,7 +38,7 @@ export function QuickCaptureBar() {
 
     document.addEventListener('keydown', down);
     return () => document.removeEventListener('keydown', down);
-  }, []);
+  }, [open, isControlled]);
 
   const handleCapture = () => {
     if (!inputValue.trim()) return;
