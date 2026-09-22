@@ -142,11 +142,13 @@ export function AtollCanvas() {
         target: e.targetNodeId || e.toNodeId || '',
         sourceHandle: e.sourcePort || e.fromPort,
         targetHandle: e.targetPort || e.toPort,
-        animated: true,
+        type: 'smoothstep',
+        animated: false,
+        pathOptions: { borderRadius: 6, offset: 12 },
         style: {
           stroke: '#526D82',
           strokeWidth: 2,
-          opacity: 0.85,
+          opacity: 0.9,
         },
       }));
 
@@ -312,6 +314,11 @@ export function AtollCanvas() {
         onConnect={onConnect}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        defaultEdgeOptions={{
+          type: 'smoothstep',
+          animated: false,
+          style: { stroke: '#526D82', strokeWidth: 2, opacity: 0.9 },
+        }}
         snapToGrid={false}
         fitView
       >
