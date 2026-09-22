@@ -424,88 +424,104 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   return (
     <div
       ref={cardRef}
-      className={`group relative min-w-[220px] max-w-[340px] p-3.5 bg-white border rounded-[3px] shadow-2xs hover:shadow-xs transition-all duration-150 select-none ${
+      className={`group relative min-w-[220px] max-w-[340px] p-3.5 bg-white border rounded-[3px] shadow-2xs hover:shadow-xs transition-[border-color,box-shadow] duration-150 select-none ${
         selected
           ? 'border-[#27374D] ring-2 ring-[#27374D]/20'
           : 'border-[#DDE6ED] hover:border-[#9DB2BF]'
       }`}
     >
-      {/* 4-Way Unified Anchor Ports (Click: Snap Block, Drag: Wire) */}
-      {/* TOP */}
-      <Handle
-        type="source"
-        position={Position.Top}
-        id="top"
-        onMouseDown={handleAnchorPointerDown}
-        onClick={(e) => handleAnchorClick('top', e)}
-        title="클릭: 상단 합체 블럭 생성 | 드래그: 노드 연결선"
-        className="!w-3.5 !h-3.5 !rounded-[2px] !bg-[#9DB2BF] hover:!bg-[#27374D] !border !border-white !shadow-2xs transition-all flex items-center justify-center cursor-pointer group-hover:scale-110 !z-20"
-      >
-        <Plus className="w-2.5 h-2.5 text-white pointer-events-none opacity-80" />
-      </Handle>
-      <Handle
-        type="target"
-        position={Position.Top}
-        id="top"
-        className="!w-3.5 !h-3.5 !opacity-0 !z-10"
-      />
+      {/* 4-Way Side-Filling Hover Snap/Wire Bars (Invisible until hovering that specific edge) */}
+      {/* TOP SIDE BAR */}
+      <div className="absolute -top-3 left-3 right-3 h-5 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 group/side-top">
+        <Handle
+          type="source"
+          position={Position.Top}
+          id="top"
+          onMouseDown={handleAnchorPointerDown}
+          onClick={(e) => handleAnchorClick('top', e)}
+          title="클릭: 상단 합체 블럭 | 드래그: 노드 연결선"
+          className="!w-full !h-full !transform-none !top-0 !left-0 !rounded-t-[3px] !border !border-dashed !border-[#27374D]/40 !bg-[#9DB2BF]/20 hover:!bg-[#27374D]/25 transition-colors flex items-center justify-center cursor-pointer shadow-2xs"
+        >
+          <div className="h-1.5 w-8 rounded-full bg-[#526D82]/60 group-hover/side-top:bg-[#27374D] flex items-center justify-center transition-all">
+            <Plus className="w-2.5 h-2.5 text-white opacity-0 group-hover/side-top:opacity-100 transition-opacity" />
+          </div>
+        </Handle>
+        <Handle
+          type="target"
+          position={Position.Top}
+          id="top"
+          className="!w-full !h-full !opacity-0 !pointer-events-none"
+        />
+      </div>
 
-      {/* RIGHT */}
-      <Handle
-        type="source"
-        position={Position.Right}
-        id="right"
-        onMouseDown={handleAnchorPointerDown}
-        onClick={(e) => handleAnchorClick('right', e)}
-        title="클릭: 우측 합체 블럭 생성 | 드래그: 노드 연결선"
-        className="!w-3.5 !h-3.5 !rounded-[2px] !bg-[#9DB2BF] hover:!bg-[#27374D] !border !border-white !shadow-2xs transition-all flex items-center justify-center cursor-pointer group-hover:scale-110 !z-20"
-      >
-        <Plus className="w-2.5 h-2.5 text-white pointer-events-none opacity-80" />
-      </Handle>
-      <Handle
-        type="target"
-        position={Position.Right}
-        id="right"
-        className="!w-3.5 !h-3.5 !opacity-0 !z-10"
-      />
+      {/* RIGHT SIDE BAR */}
+      <div className="absolute -right-3 top-3 bottom-3 w-5 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 group/side-right">
+        <Handle
+          type="source"
+          position={Position.Right}
+          id="right"
+          onMouseDown={handleAnchorPointerDown}
+          onClick={(e) => handleAnchorClick('right', e)}
+          title="클릭: 우측 합체 블럭 | 드래그: 노드 연결선"
+          className="!w-full !h-full !transform-none !top-0 !right-0 !left-auto !rounded-r-[3px] !border !border-dashed !border-[#27374D]/40 !bg-[#9DB2BF]/20 hover:!bg-[#27374D]/25 transition-colors flex items-center justify-center cursor-pointer shadow-2xs"
+        >
+          <div className="w-1.5 h-8 rounded-full bg-[#526D82]/60 group-hover/side-right:bg-[#27374D] flex items-center justify-center transition-all">
+            <Plus className="w-2.5 h-2.5 text-white opacity-0 group-hover/side-right:opacity-100 transition-opacity" />
+          </div>
+        </Handle>
+        <Handle
+          type="target"
+          position={Position.Right}
+          id="right"
+          className="!w-full !h-full !opacity-0 !pointer-events-none"
+        />
+      </div>
 
-      {/* BOTTOM */}
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="bottom"
-        onMouseDown={handleAnchorPointerDown}
-        onClick={(e) => handleAnchorClick('bottom', e)}
-        title="클릭: 하단 합체 블럭 생성 | 드래그: 노드 연결선"
-        className="!w-3.5 !h-3.5 !rounded-[2px] !bg-[#9DB2BF] hover:!bg-[#27374D] !border !border-white !shadow-2xs transition-all flex items-center justify-center cursor-pointer group-hover:scale-110 !z-20"
-      >
-        <Plus className="w-2.5 h-2.5 text-white pointer-events-none opacity-80" />
-      </Handle>
-      <Handle
-        type="target"
-        position={Position.Bottom}
-        id="bottom"
-        className="!w-3.5 !h-3.5 !opacity-0 !z-10"
-      />
+      {/* BOTTOM SIDE BAR */}
+      <div className="absolute -bottom-3 left-3 right-3 h-5 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 group/side-bottom">
+        <Handle
+          type="source"
+          position={Position.Bottom}
+          id="bottom"
+          onMouseDown={handleAnchorPointerDown}
+          onClick={(e) => handleAnchorClick('bottom', e)}
+          title="클릭: 하단 합체 블럭 | 드래그: 노드 연결선"
+          className="!w-full !h-full !transform-none !bottom-0 !top-auto !left-0 !rounded-b-[3px] !border !border-dashed !border-[#27374D]/40 !bg-[#9DB2BF]/20 hover:!bg-[#27374D]/25 transition-colors flex items-center justify-center cursor-pointer shadow-2xs"
+        >
+          <div className="h-1.5 w-8 rounded-full bg-[#526D82]/60 group-hover/side-bottom:bg-[#27374D] flex items-center justify-center transition-all">
+            <Plus className="w-2.5 h-2.5 text-white opacity-0 group-hover/side-bottom:opacity-100 transition-opacity" />
+          </div>
+        </Handle>
+        <Handle
+          type="target"
+          position={Position.Bottom}
+          id="bottom"
+          className="!w-full !h-full !opacity-0 !pointer-events-none"
+        />
+      </div>
 
-      {/* LEFT */}
-      <Handle
-        type="source"
-        position={Position.Left}
-        id="left"
-        onMouseDown={handleAnchorPointerDown}
-        onClick={(e) => handleAnchorClick('left', e)}
-        title="클릭: 좌측 합체 블럭 생성 | 드래그: 노드 연결선"
-        className="!w-3.5 !h-3.5 !rounded-[2px] !bg-[#9DB2BF] hover:!bg-[#27374D] !border !border-white !shadow-2xs transition-all flex items-center justify-center cursor-pointer group-hover:scale-110 !z-20"
-      >
-        <Plus className="w-2.5 h-2.5 text-white pointer-events-none opacity-80" />
-      </Handle>
-      <Handle
-        type="target"
-        position={Position.Left}
-        id="left"
-        className="!w-3.5 !h-3.5 !opacity-0 !z-10"
-      />
+      {/* LEFT SIDE BAR */}
+      <div className="absolute -left-3 top-3 bottom-3 w-5 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 group/side-left">
+        <Handle
+          type="source"
+          position={Position.Left}
+          id="left"
+          onMouseDown={handleAnchorPointerDown}
+          onClick={(e) => handleAnchorClick('left', e)}
+          title="클릭: 좌측 합체 블럭 | 드래그: 노드 연결선"
+          className="!w-full !h-full !transform-none !top-0 !left-0 !rounded-l-[3px] !border !border-dashed !border-[#27374D]/40 !bg-[#9DB2BF]/20 hover:!bg-[#27374D]/25 transition-colors flex items-center justify-center cursor-pointer shadow-2xs"
+        >
+          <div className="w-1.5 h-8 rounded-full bg-[#526D82]/60 group-hover/side-left:bg-[#27374D] flex items-center justify-center transition-all">
+            <Plus className="w-2.5 h-2.5 text-white opacity-0 group-hover/side-left:opacity-100 transition-opacity" />
+          </div>
+        </Handle>
+        <Handle
+          type="target"
+          position={Position.Left}
+          id="left"
+          className="!w-full !h-full !opacity-0 !pointer-events-none"
+        />
+      </div>
 
       {/* Header Bar */}
       <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-[#DDE6ED]">
