@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   ReactFlow,
   Background,
@@ -50,6 +50,10 @@ export function AtollCanvas() {
   const storeInstance = useAtollStoreInstance();
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+
+  // Docked cluster dragging tracking
+  const dragStartPos = useRef<{ x: number; y: number } | null>(null);
+  const clusterNodes = useRef<Map<string, { x: number; y: number }>>(new Map());
 
   // Snap preview ghost state
   const [snapPreview, setSnapPreview] = useState<{
@@ -166,9 +170,65 @@ export function AtollCanvas() {
     setEdges(flowEdges);
   }, [store, setNodes, setEdges]);
 
-  // Smooth Drag with Ghost Snap Preview calculation (no position mutation during drag)
+  // Track cluster on drag start
+  const onNodeDragStart = useCallback(
+    (_: any, draggedNode: Node) => {
+      dragStartPos.current = { x: draggedNode.position.x, y: draggedNode.position.y };
+      clusterNodes.current.clear();
+
+      // Find all connected nodes in the current subcanvas cluster via BFS
+      const visited = new Set<string>([draggedNode.id]);
+      const queue = [draggedNode.id];
+
+      while (queue.length > 0) {
+        const currId = queue.shift()!;
+        for (const e of edges) {
+          let neighbor: string | null = null;
+          if (e.source === currId) neighbor = e.target;
+          else if (e.target === currId) neighbor = e.source;
+
+          if (neighbor && !visited.has(neighbor)) {
+            visited.add(neighbor);
+            queue.push(neighbor);
+          }
+        }
+      }
+
+      // Record initial positions of all cluster members
+      for (const id of visited) {
+        const n = nodes.find((node) => node.id === id);
+        if (n) {
+          clusterNodes.current.set(id, { x: n.position.x, y: n.position.y });
+        }
+      }
+    },
+    [edges, nodes]
+  );
+
+  // Synchronized Cluster Drag & Ghost Snap Preview calculation
   const onNodeDrag = useCallback(
     (_: any, draggedNode: Node) => {
+      // 1. Move connected cluster nodes together in real-time
+      if (dragStartPos.current && clusterNodes.current.size > 1) {
+        const dx = draggedNode.position.x - dragStartPos.current.x;
+        const dy = draggedNode.position.y - dragStartPos.current.y;
+
+        setNodes((nds) =>
+          nds.map((n) => {
+            if (n.id === draggedNode.id) return n;
+            const init = clusterNodes.current.get(n.id);
+            if (init) {
+              return {
+                ...n,
+                position: { x: init.x + dx, y: init.y + dy },
+              };
+            }
+            return n;
+          })
+        );
+      }
+
+      // 2. Snap preview detection with nodes outside the dragging cluster
       const dragWidth =
         (draggedNode.style?.width as number) || (draggedNode.data?.width as number) || 260;
       const dragHeight =
@@ -192,7 +252,15 @@ export function AtollCanvas() {
       } | null = null;
 
       for (const otherNode of nodes) {
-        if (otherNode.id === draggedNode.id || otherNode.id === '__snap_preview__') continue;
+        // Do not snap to nodes that are already within the same dragging cluster
+        if (
+          clusterNodes.current.has(otherNode.id) ||
+          otherNode.id === draggedNode.id ||
+          otherNode.id === '__snap_preview__'
+        ) {
+          continue;
+        }
+
         const targetRect: Rect = {
           x: otherNode.position.x,
           y: otherNode.position.y,
@@ -234,10 +302,10 @@ export function AtollCanvas() {
 
       setSnapPreview(candidate);
     },
-    [nodes]
+    [nodes, setNodes]
   );
 
-  // Finalize Docking on Drop
+  // Finalize Docking and persist all cluster members on Drop
   const onNodeDragStop = useCallback(
     (_: any, draggedNode: Node) => {
       let finalX = draggedNode.position.x;
@@ -268,15 +336,39 @@ export function AtollCanvas() {
 
       setSnapPreview(null);
 
-      // Persist final position to store
-      const existing = store.nodes[draggedNode.id];
-      if (existing) {
-        storeInstance.addNode({
-          ...existing,
-          x: finalX,
-          y: finalY,
-        });
+      // Calculate total delta for the entire cluster
+      const startPos = dragStartPos.current || {
+        x: draggedNode.position.x,
+        y: draggedNode.position.y,
+      };
+      const finalDx = finalX - startPos.x;
+      const finalDy = finalY - startPos.y;
+
+      // Persist all cluster members to store with their updated positions
+      if (clusterNodes.current.size > 1) {
+        for (const [id, initPos] of clusterNodes.current.entries()) {
+          const existing = store.nodes[id];
+          if (existing) {
+            storeInstance.addNode({
+              ...existing,
+              x: initPos.x + finalDx,
+              y: initPos.y + finalDy,
+            });
+          }
+        }
+      } else {
+        const existing = store.nodes[draggedNode.id];
+        if (existing) {
+          storeInstance.addNode({
+            ...existing,
+            x: finalX,
+            y: finalY,
+          });
+        }
       }
+
+      dragStartPos.current = null;
+      clusterNodes.current.clear();
     },
     [snapPreview, store.nodes, store.edges, store.currentSubcanvasId, storeInstance]
   );
@@ -319,6 +411,7 @@ export function AtollCanvas() {
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        onNodeDragStart={onNodeDragStart}
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         onConnect={onConnect}
