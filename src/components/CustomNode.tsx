@@ -16,7 +16,6 @@ import {
   Video,
   FileUp,
   Link as LinkIcon,
-  Plus,
   ExternalLink,
   FolderOpen,
   Share2,
@@ -176,38 +175,49 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   };
 
   const handleSnapCreateDocked = (direction: PortPosition) => {
-    // Measure actual rendered DOM card dimensions to ensure seamless 0px gap docking
-    const actualWidth = cardRef.current?.offsetWidth || nodeData.width || 260;
-    const actualHeight = cardRef.current?.offsetHeight || nodeData.height || 90;
+    // Measure current rendered DOM card dimensions
+    let currentWidth = cardRef.current?.offsetWidth || nodeData.width || 260;
+    let currentHeight = cardRef.current?.offsetHeight || nodeData.height || 84;
+
+    if (typeof document !== 'undefined') {
+      const el = document.querySelector(`.react-flow__node[data-id="${id}"]`) as HTMLElement | null;
+      if (el) {
+        currentWidth = el.offsetWidth || currentWidth;
+        currentHeight = el.offsetHeight || currentHeight;
+      }
+    }
+
+    const newBlockWidth = 260;
+    const newBlockHeight = 84; // Standard empty memo height
 
     let nextX = nodeData.x;
     let nextY = nodeData.y;
 
     if (direction === 'right') {
-      nextX = nodeData.x + actualWidth;
+      nextX = nodeData.x + currentWidth;
       nextY = nodeData.y;
     } else if (direction === 'left') {
-      nextX = nodeData.x - actualWidth;
+      nextX = nodeData.x - newBlockWidth;
       nextY = nodeData.y;
     } else if (direction === 'bottom') {
       nextX = nodeData.x;
-      nextY = nodeData.y + actualHeight;
+      nextY = nodeData.y + currentHeight;
     } else if (direction === 'top') {
       nextX = nodeData.x;
-      nextY = nodeData.y - actualHeight;
+      nextY = nodeData.y - newBlockHeight;
     }
 
     const newNodeId = `block-${Date.now()}`;
     const newTitle = `연관: ${nodeData.title || '아이디어'}`;
 
-    // 딱 맞닿는 합체(스냅) 블럭 생성 (중간 와이어 없이 완벽 도킹)
+    // 딱 맞닿는 합체(스냅) 블럭 생성 (중간 와이어 없이 완벽 0px 틈새 도킹)
     storeInstance.addNode({
       id: newNodeId,
       type: 'memo',
       x: nextX,
       y: nextY,
-      width: actualWidth,
-      height: actualHeight,
+      width: newBlockWidth,
+      height: newBlockHeight,
       title: newTitle,
       content: '',
       subcanvasId: nodeData.subcanvasId,
@@ -430,96 +440,80 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           : 'border-[#DDE6ED] hover:border-[#9DB2BF]'
       }`}
     >
-      {/* 4-Way Side-Filling Hover Snap/Wire Bars (Invisible until hovering that specific edge) */}
-      {/* TOP SIDE BAR */}
-      <div className="absolute -top-3 left-3 right-3 h-5 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 group/side-top">
+      {/* 4-Way Thin Rectangle Hover Snap/Wire Bars (Touch block edges exactly, invisible until hovering edge) */}
+      {/* TOP */}
+      <div className="absolute -top-2 left-0 right-0 h-4 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 cursor-pointer group/side-top">
         <Handle
           type="source"
           position={Position.Top}
           id="top"
           onMouseDown={handleAnchorPointerDown}
           onClick={(e) => handleAnchorClick('top', e)}
-          title="클릭: 상단 합체 블럭 | 드래그: 노드 연결선"
-          className="!w-full !h-full !transform-none !top-0 !left-0 !rounded-t-[3px] !border !border-dashed !border-[#27374D]/40 !bg-[#9DB2BF]/20 hover:!bg-[#27374D]/25 transition-colors flex items-center justify-center cursor-pointer shadow-2xs"
-        >
-          <div className="h-1.5 w-8 rounded-full bg-[#526D82]/60 group-hover/side-top:bg-[#27374D] flex items-center justify-center transition-all">
-            <Plus className="w-2.5 h-2.5 text-white opacity-0 group-hover/side-top:opacity-100 transition-opacity" />
-          </div>
-        </Handle>
+          title="클릭: 상단 스냅 | 드래그: 노드 연결"
+          className="!w-full !h-[3px] !top-1/2 !-translate-y-1/2 !left-0 !transform-none !rounded-none !border-none !bg-[#27374D] hover:!bg-[#526D82] shadow-2xs transition-colors cursor-pointer"
+        />
         <Handle
           type="target"
           position={Position.Top}
           id="top"
-          className="!w-full !h-full !opacity-0 !pointer-events-none"
+          className="!w-full !h-[3px] !top-1/2 !-translate-y-1/2 !left-0 !opacity-0 !pointer-events-none"
         />
       </div>
 
-      {/* RIGHT SIDE BAR */}
-      <div className="absolute -right-3 top-3 bottom-3 w-5 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 group/side-right">
+      {/* RIGHT */}
+      <div className="absolute -right-2 top-0 bottom-0 w-4 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 cursor-pointer group/side-right">
         <Handle
           type="source"
           position={Position.Right}
           id="right"
           onMouseDown={handleAnchorPointerDown}
           onClick={(e) => handleAnchorClick('right', e)}
-          title="클릭: 우측 합체 블럭 | 드래그: 노드 연결선"
-          className="!w-full !h-full !transform-none !top-0 !right-0 !left-auto !rounded-r-[3px] !border !border-dashed !border-[#27374D]/40 !bg-[#9DB2BF]/20 hover:!bg-[#27374D]/25 transition-colors flex items-center justify-center cursor-pointer shadow-2xs"
-        >
-          <div className="w-1.5 h-8 rounded-full bg-[#526D82]/60 group-hover/side-right:bg-[#27374D] flex items-center justify-center transition-all">
-            <Plus className="w-2.5 h-2.5 text-white opacity-0 group-hover/side-right:opacity-100 transition-opacity" />
-          </div>
-        </Handle>
+          title="클릭: 우측 스냅 | 드래그: 노드 연결"
+          className="!w-[3px] !h-full !left-1/2 !-translate-x-1/2 !top-0 !transform-none !rounded-none !border-none !bg-[#27374D] hover:!bg-[#526D82] shadow-2xs transition-colors cursor-pointer"
+        />
         <Handle
           type="target"
           position={Position.Right}
           id="right"
-          className="!w-full !h-full !opacity-0 !pointer-events-none"
+          className="!w-[3px] !h-full !left-1/2 !-translate-x-1/2 !top-0 !opacity-0 !pointer-events-none"
         />
       </div>
 
-      {/* BOTTOM SIDE BAR */}
-      <div className="absolute -bottom-3 left-3 right-3 h-5 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 group/side-bottom">
+      {/* BOTTOM */}
+      <div className="absolute -bottom-2 left-0 right-0 h-4 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 cursor-pointer group/side-bottom">
         <Handle
           type="source"
           position={Position.Bottom}
           id="bottom"
           onMouseDown={handleAnchorPointerDown}
           onClick={(e) => handleAnchorClick('bottom', e)}
-          title="클릭: 하단 합체 블럭 | 드래그: 노드 연결선"
-          className="!w-full !h-full !transform-none !bottom-0 !top-auto !left-0 !rounded-b-[3px] !border !border-dashed !border-[#27374D]/40 !bg-[#9DB2BF]/20 hover:!bg-[#27374D]/25 transition-colors flex items-center justify-center cursor-pointer shadow-2xs"
-        >
-          <div className="h-1.5 w-8 rounded-full bg-[#526D82]/60 group-hover/side-bottom:bg-[#27374D] flex items-center justify-center transition-all">
-            <Plus className="w-2.5 h-2.5 text-white opacity-0 group-hover/side-bottom:opacity-100 transition-opacity" />
-          </div>
-        </Handle>
+          title="클릭: 하단 스냅 | 드래그: 노드 연결"
+          className="!w-full !h-[3px] !top-1/2 !-translate-y-1/2 !left-0 !transform-none !rounded-none !border-none !bg-[#27374D] hover:!bg-[#526D82] shadow-2xs transition-colors cursor-pointer"
+        />
         <Handle
           type="target"
           position={Position.Bottom}
           id="bottom"
-          className="!w-full !h-full !opacity-0 !pointer-events-none"
+          className="!w-full !h-[3px] !top-1/2 !-translate-y-1/2 !left-0 !opacity-0 !pointer-events-none"
         />
       </div>
 
-      {/* LEFT SIDE BAR */}
-      <div className="absolute -left-3 top-3 bottom-3 w-5 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 group/side-left">
+      {/* LEFT */}
+      <div className="absolute -left-2 top-0 bottom-0 w-4 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 cursor-pointer group/side-left">
         <Handle
           type="source"
           position={Position.Left}
           id="left"
           onMouseDown={handleAnchorPointerDown}
           onClick={(e) => handleAnchorClick('left', e)}
-          title="클릭: 좌측 합체 블럭 | 드래그: 노드 연결선"
-          className="!w-full !h-full !transform-none !top-0 !left-0 !rounded-l-[3px] !border !border-dashed !border-[#27374D]/40 !bg-[#9DB2BF]/20 hover:!bg-[#27374D]/25 transition-colors flex items-center justify-center cursor-pointer shadow-2xs"
-        >
-          <div className="w-1.5 h-8 rounded-full bg-[#526D82]/60 group-hover/side-left:bg-[#27374D] flex items-center justify-center transition-all">
-            <Plus className="w-2.5 h-2.5 text-white opacity-0 group-hover/side-left:opacity-100 transition-opacity" />
-          </div>
-        </Handle>
+          title="클릭: 좌측 스냅 | 드래그: 노드 연결"
+          className="!w-[3px] !h-full !left-1/2 !-translate-x-1/2 !top-0 !transform-none !rounded-none !border-none !bg-[#27374D] hover:!bg-[#526D82] shadow-2xs transition-colors cursor-pointer"
+        />
         <Handle
           type="target"
           position={Position.Left}
           id="left"
-          className="!w-full !h-full !opacity-0 !pointer-events-none"
+          className="!w-[3px] !h-full !left-1/2 !-translate-x-1/2 !top-0 !opacity-0 !pointer-events-none"
         />
       </div>
 

@@ -478,7 +478,7 @@ export function AtollCanvas() {
                 zIndex: 99999,
                 pointerEvents: 'none',
               }}
-              className="rounded-[3px] border border-dashed border-[#526D82]/40 bg-[#9DB2BF]/15 select-none transition-opacity duration-75"
+              className="rounded-[3px] border-2 border-dashed border-[#526D82] bg-slate-300/60 shadow-md select-none pointer-events-none transition-opacity duration-75"
             />
           )}
         </ViewportPortal>
