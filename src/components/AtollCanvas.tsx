@@ -10,6 +10,8 @@ import {
   Edge,
   Connection,
   BackgroundVariant,
+  ReactFlowInstance,
+  Viewport,
 } from '@xyflow/react';
 import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { CustomNode } from './CustomNode';
@@ -54,6 +56,11 @@ export function AtollCanvas() {
   const storeInstance = useAtollStoreInstance();
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+
+  // Viewport caching per subcanvas to preserve viewpoint upon return
+  const reactFlowInstance = useRef<ReactFlowInstance | null>(null);
+  const viewportCache = useRef<Record<string, Viewport>>({});
+  const prevSubcanvasId = useRef<string | null>(null);
 
   // Docked cluster dragging tracking
   const dragStartPos = useRef<{ x: number; y: number } | null>(null);
@@ -136,9 +143,17 @@ export function AtollCanvas() {
     }
   }, []);
 
-  // Sync from AtollStore to React Flow
+  // Sync from AtollStore to React Flow with Viewport caching per subcanvas
   useEffect(() => {
     const currentSubcanvasId = store.currentSubcanvasId ?? null;
+    const currentKey = currentSubcanvasId ?? '__root__';
+    const prevKey = prevSubcanvasId.current;
+
+    // Save previous subcanvas viewport before switching
+    if (reactFlowInstance.current && prevKey !== null && prevKey !== currentKey) {
+      viewportCache.current[prevKey] = reactFlowInstance.current.getViewport();
+    }
+    prevSubcanvasId.current = currentKey;
 
     // Map AtollNodes to React Flow Nodes
     const flowNodes: Node[] = Object.values(store.nodes)
@@ -172,6 +187,18 @@ export function AtollCanvas() {
 
     setNodes(flowNodes);
     setEdges(flowEdges);
+
+    // Restore cached viewport for current subcanvas if available
+    if (reactFlowInstance.current) {
+      const cached = viewportCache.current[currentKey];
+      if (cached) {
+        reactFlowInstance.current.setViewport(cached, { duration: 150 });
+      } else if (flowNodes.length > 0) {
+        setTimeout(() => {
+          reactFlowInstance.current?.fitView({ padding: 0.25, duration: 200 });
+        }, 50);
+      }
+    }
   }, [store, setNodes, setEdges]);
 
   // Track cluster on drag start
@@ -438,8 +465,22 @@ export function AtollCanvas() {
           animated: false,
           style: { stroke: '#526D82', strokeWidth: 2, opacity: 0.9 },
         }}
+        onInit={(instance) => {
+          reactFlowInstance.current = instance;
+          const currentKey = store.currentSubcanvasId ?? '__root__';
+          const cached = viewportCache.current[currentKey];
+          if (cached) {
+            instance.setViewport(cached);
+          } else {
+            instance.fitView({ padding: 0.25 });
+          }
+        }}
+        onMoveEnd={(_, viewport) => {
+          const currentKey = store.currentSubcanvasId ?? '__root__';
+          viewportCache.current[currentKey] = viewport;
+        }}
         snapToGrid={false}
-        fitView
+        fitView={false}
       >
         <Background
           color="rgba(82, 109, 130, 0.20)"
