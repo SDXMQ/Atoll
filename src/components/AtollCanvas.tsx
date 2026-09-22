@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   ReactFlow,
   Background,
@@ -12,28 +12,13 @@ import {
   BackgroundVariant,
   ReactFlowInstance,
   Viewport,
+  ViewportPortal,
 } from '@xyflow/react';
 import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { CustomNode } from './CustomNode';
 import { RemovableEdge } from './RemovableEdge';
-import { calculateAABBDockSnap, Rect } from '../math/docking';
+import { calculateAABBDockSnap, areRectsDocked, Rect } from '../math/docking';
 import { PortPosition } from '../state/types';
-
-function SnapPreviewNode({ data }: any) {
-  return (
-    <div
-      className="w-full h-full rounded-[3px] border-2 border-dashed border-[#27374D] bg-[#9DB2BF]/50 pointer-events-none transition-all duration-75 shadow-md flex items-center justify-center select-none"
-      style={{
-        width: data?.width || 260,
-        height: data?.height || 140,
-      }}
-    >
-      <div className="bg-white/95 border border-[#526D82] text-[#27374D] text-[10px] font-mono font-bold px-2 py-0.5 rounded-[2px] shadow-xs">
-        스냅 결합
-      </div>
-    </div>
-  );
-}
 
 const nodeTypes = {
   default: CustomNode,
@@ -44,12 +29,21 @@ const nodeTypes = {
   image: CustomNode,
   video: CustomNode,
   pdf: CustomNode,
-  snapPreview: SnapPreviewNode,
 };
+
 const edgeTypes = {
   default: RemovableEdge,
   smoothstep: RemovableEdge,
 };
+
+function getNodeRect(node: Node): Rect {
+  return {
+    x: node.position.x,
+    y: node.position.y,
+    width: node.measured?.width || (node.style?.width as number) || (node.data?.width as number) || 260,
+    height: node.measured?.height || (node.style?.height as number) || (node.data?.height as number) || 140,
+  };
+}
 
 export function AtollCanvas() {
   const store = useAtollStore();
@@ -62,11 +56,13 @@ export function AtollCanvas() {
   const viewportCache = useRef<Record<string, Viewport>>({});
   const prevSubcanvasId = useRef<string | null>(null);
 
-  // Docked cluster dragging tracking
+  // Click timing tracking for double-click drag vs single-click disconnect drag
+  const clickHistory = useRef<{ id: string; time: number }>({ id: '', time: 0 });
+  const isDoubleDrag = useRef(false);
   const dragStartPos = useRef<{ x: number; y: number } | null>(null);
   const clusterNodes = useRef<Map<string, { x: number; y: number }>>(new Map());
 
-  // Snap preview ghost state
+  // Visual Magnet Snap Ghost Preview state
   const [snapPreview, setSnapPreview] = useState<{
     x: number;
     y: number;
@@ -77,67 +73,39 @@ export function AtollCanvas() {
     targetHandle?: PortPosition;
   } | null>(null);
 
-  // Seed default onboarding nodes if canvas is completely empty on mount
+  // Initialize Canvas with Default Blocks on empty state
   useEffect(() => {
-    const existingNodeCount = Object.keys(store.nodes || {}).length;
-    if (existingNodeCount === 0) {
-      const centerX = window.innerWidth > 900 ? window.innerWidth / 2 : 450;
-      const centerY = window.innerHeight > 600 ? window.innerHeight / 2 : 300;
+    if (Object.keys(store.nodes).length === 0) {
+      const rootId = `block-${Date.now()}`;
+      const childId = `block-${Date.now() + 1}`;
 
-      // 1. Welcome Memo Block
       storeInstance.addNode({
-        id: 'seed-memo-1',
+        id: rootId,
         type: 'memo',
-        x: centerX - 380,
-        y: centerY - 140,
-        width: 250,
+        x: 100,
+        y: 120,
+        width: 260,
         height: 140,
-        title: '생각의 시작',
-        content: '블럭을 서로 가까이 드래그하면 회색 박스로 위치가 안내되며 결합됩니다.',
+        title: '첫 번째 아이디어 블럭',
+        content: '여기에 자유롭게 떠오르는 생각과 스쳐지나가는 아이디어를 메모해보세요.',
       });
 
-      // 2. Image Media Reference Block
       storeInstance.addNode({
-        id: 'seed-img-1',
-        type: 'image',
-        x: centerX - 70,
-        y: centerY - 160,
-        width: 280,
-        height: 220,
-        title: '바다 풍경',
-        content: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&q=80',
-        metadata: {
-          mediaType: 'image',
-          mediaUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&q=80',
-        },
-      });
-
-      // 3. Sub-Idea Result Block
-      storeInstance.addNode({
-        id: 'seed-memo-2',
-        type: 'memo',
-        x: centerX + 270,
-        y: centerY - 120,
-        width: 240,
-        height: 120,
-        title: '연결된 생각',
-        content: '여러 형태의 생각이 하나의 흐름으로 연결됩니다.',
-      });
-
-      // Connecting edges
-      storeInstance.addEdge({
-        id: 'seed-edge-1',
-        sourceNodeId: 'seed-memo-1',
-        sourcePort: 'right',
-        targetNodeId: 'seed-img-1',
-        targetPort: 'left',
+        id: childId,
+        type: 'code',
+        x: 420,
+        y: 120,
+        width: 260,
+        height: 140,
+        title: '연결된 파생 아이디어',
+        content: '// 블럭을 서로 가까이 가져다대면 스냅되어 하나로 합쳐집니다.\nconsole.log("Atoll Idea Engine Loaded!");',
       });
 
       storeInstance.addEdge({
-        id: 'seed-edge-2',
-        sourceNodeId: 'seed-img-1',
+        id: `edge-${Date.now()}`,
+        sourceNodeId: rootId,
         sourcePort: 'right',
-        targetNodeId: 'seed-memo-2',
+        targetNodeId: childId,
         targetPort: 'left',
       });
     }
@@ -166,7 +134,7 @@ export function AtollCanvas() {
         style: { width: n.width, height: n.height },
       }));
 
-    // Map AtollEdges to React Flow Edges
+    // Map AtollEdges to React Flow Edges (Smooth Bezier curves)
     const flowEdges: Edge[] = Object.values(store.edges)
       .filter((e) => (e.subcanvasId ?? null) === currentSubcanvasId)
       .map((e) => ({
@@ -175,9 +143,8 @@ export function AtollCanvas() {
         target: e.targetNodeId || e.toNodeId || '',
         sourceHandle: e.sourcePort || e.fromPort,
         targetHandle: e.targetPort || e.toPort,
-        type: 'smoothstep',
+        type: 'default', // Smooth Bezier Curve
         animated: false,
-        pathOptions: { borderRadius: 6, offset: 12 },
         style: {
           stroke: '#526D82',
           strokeWidth: 2,
@@ -201,46 +168,67 @@ export function AtollCanvas() {
     }
   }, [store, setNodes, setEdges]);
 
-  // Track cluster on drag start
+  // Click handler to accurately register click timestamp for double-click drag
+  const onNodeClick = useCallback((_: any, node: Node) => {
+    clickHistory.current = { id: node.id, time: Date.now() };
+  }, []);
+
+  // Track double-click drag vs single-click disconnect drag on start
   const onNodeDragStart = useCallback(
     (_: any, draggedNode: Node) => {
+      const now = Date.now();
+      const wasDouble =
+        clickHistory.current.id === draggedNode.id && now - clickHistory.current.time < 500;
+      isDoubleDrag.current = wasDouble;
+      clickHistory.current = { id: draggedNode.id, time: now };
+
       dragStartPos.current = { x: draggedNode.position.x, y: draggedNode.position.y };
       clusterNodes.current.clear();
 
-      // Find all connected nodes in the current subcanvas cluster via BFS
-      const visited = new Set<string>([draggedNode.id]);
-      const queue = [draggedNode.id];
+      // Only gather docked cluster if double-clicked
+      // (Single click drag will just disconnect the node and move it individually!)
+      if (wasDouble) {
+        const currentNodes = nodes;
+        const visited = new Set<string>([draggedNode.id]);
+        const queue = [draggedNode.id];
 
-      while (queue.length > 0) {
-        const currId = queue.shift()!;
-        for (const e of edges) {
-          let neighbor: string | null = null;
-          if (e.source === currId) neighbor = e.target;
-          else if (e.target === currId) neighbor = e.source;
+        while (queue.length > 0) {
+          const currId = queue.shift()!;
+          const currNode = currentNodes.find((n) => n.id === currId);
+          if (!currNode) continue;
 
-          if (neighbor && !visited.has(neighbor)) {
-            visited.add(neighbor);
-            queue.push(neighbor);
+          const currRect = getNodeRect(currNode);
+
+          for (const other of currentNodes) {
+            if (visited.has(other.id)) continue;
+            const otherRect = getNodeRect(other);
+
+            // Only physically touching (docked) blocks move together!
+            if (areRectsDocked(currRect, otherRect, 6)) {
+              visited.add(other.id);
+              queue.push(other.id);
+            }
+          }
+        }
+
+        if (visited.size > 1) {
+          for (const id of visited) {
+            const n = currentNodes.find((node) => node.id === id);
+            if (n) {
+              clusterNodes.current.set(id, { x: n.position.x, y: n.position.y });
+            }
           }
         }
       }
-
-      // Record initial positions of all cluster members
-      for (const id of visited) {
-        const n = nodes.find((node) => node.id === id);
-        if (n) {
-          clusterNodes.current.set(id, { x: n.position.x, y: n.position.y });
-        }
-      }
     },
-    [edges, nodes]
+    [nodes]
   );
 
-  // Synchronized Cluster Drag & Ghost Snap Preview calculation
+  // Synchronized Cluster Drag (if double-clicked) & Ghost Snap Preview calculation
   const onNodeDrag = useCallback(
     (_: any, draggedNode: Node) => {
-      // 1. Move connected cluster nodes together in real-time
-      if (dragStartPos.current && clusterNodes.current.size > 1) {
+      // 1. Move docked cluster nodes together in real-time if double-drag active
+      if (isDoubleDrag.current && dragStartPos.current && clusterNodes.current.size > 1) {
         const dx = draggedNode.position.x - dragStartPos.current.x;
         const dy = draggedNode.position.y - dragStartPos.current.y;
 
@@ -259,18 +247,8 @@ export function AtollCanvas() {
         );
       }
 
-      // 2. Snap preview detection with nodes outside the dragging cluster
-      const dragWidth =
-        (draggedNode.style?.width as number) || (draggedNode.data?.width as number) || 260;
-      const dragHeight =
-        (draggedNode.style?.height as number) || (draggedNode.data?.height as number) || 140;
-
-      const dragRect: Rect = {
-        x: draggedNode.position.x,
-        y: draggedNode.position.y,
-        width: dragWidth,
-        height: dragHeight,
-      };
+      // 2. Snap preview detection with static nodes outside the current moving group
+      const dragRect = getNodeRect(draggedNode);
 
       let candidate: {
         x: number;
@@ -283,23 +261,17 @@ export function AtollCanvas() {
       } | null = null;
 
       for (const otherNode of nodes) {
-        // Do not snap to nodes that are already within the same dragging cluster
+        // Do not snap to nodes that are currently being dragged
         if (
-          clusterNodes.current.has(otherNode.id) ||
-          otherNode.id === draggedNode.id ||
-          otherNode.id === '__snap_preview__'
+          (isDoubleDrag.current && clusterNodes.current.has(otherNode.id)) ||
+          otherNode.id === draggedNode.id
         ) {
           continue;
         }
 
-        const targetRect: Rect = {
-          x: otherNode.position.x,
-          y: otherNode.position.y,
-          width: (otherNode.style?.width as number) || (otherNode.data?.width as number) || 260,
-          height: (otherNode.style?.height as number) || (otherNode.data?.height as number) || 140,
-        };
+        const targetRect = getNodeRect(otherNode);
 
-        const snap = calculateAABBDockSnap(dragRect, targetRect, 48);
+        const snap = calculateAABBDockSnap(dragRect, targetRect, 54);
         if (snap.isSnapped) {
           let sourcePort: PortPosition = 'left';
           let targetPort: PortPosition = 'right';
@@ -321,8 +293,8 @@ export function AtollCanvas() {
           candidate = {
             x: snap.snappedX,
             y: snap.snappedY,
-            width: dragWidth,
-            height: dragHeight,
+            width: dragRect.width,
+            height: dragRect.height,
             targetNodeId: otherNode.id,
             sourceHandle: sourcePort,
             targetHandle: targetPort,
@@ -336,7 +308,7 @@ export function AtollCanvas() {
     [nodes, setNodes]
   );
 
-  // Finalize Docking and persist all cluster members on Drop
+  // Finalize Docking on Drop (Zero edges on snap, pure seamless magnetic docking)
   const onNodeDragStop = useCallback(
     (_: any, draggedNode: Node) => {
       let finalX = draggedNode.position.x;
@@ -345,29 +317,12 @@ export function AtollCanvas() {
       if (snapPreview) {
         finalX = snapPreview.x;
         finalY = snapPreview.y;
-
-        // Auto-connect edge between docked nodes if not already connected
-        const existingEdge = Object.values(store.edges).find(
-          (e) =>
-            (e.sourceNodeId === snapPreview.targetNodeId && e.targetNodeId === draggedNode.id) ||
-            (e.sourceNodeId === draggedNode.id && e.targetNodeId === snapPreview.targetNodeId)
-        );
-
-        if (!existingEdge && snapPreview.sourceHandle && snapPreview.targetHandle) {
-          storeInstance.addEdge({
-            id: `edge-dock-${Date.now()}`,
-            sourceNodeId: snapPreview.targetNodeId,
-            sourcePort: snapPreview.targetHandle,
-            targetNodeId: draggedNode.id,
-            targetPort: snapPreview.sourceHandle,
-            subcanvasId: store.currentSubcanvasId ?? undefined,
-          });
-        }
+        // Notice: 스냅으로 맞닿은 면에는 노드 연결선을 생성하지 않음!
       }
 
       setSnapPreview(null);
 
-      // Calculate total delta for the entire cluster
+      // Calculate total delta
       const startPos = dragStartPos.current || {
         x: draggedNode.position.x,
         y: draggedNode.position.y,
@@ -375,8 +330,8 @@ export function AtollCanvas() {
       const finalDx = finalX - startPos.x;
       const finalDy = finalY - startPos.y;
 
-      // Persist all cluster members to store with their updated positions
-      if (clusterNodes.current.size > 1) {
+      // Persist positions to store
+      if (isDoubleDrag.current && clusterNodes.current.size > 1) {
         for (const [id, initPos] of clusterNodes.current.entries()) {
           const existing = store.nodes[id];
           if (existing) {
@@ -400,8 +355,10 @@ export function AtollCanvas() {
 
       dragStartPos.current = null;
       clusterNodes.current.clear();
+      isDoubleDrag.current = false;
+      clickHistory.current = { id: '', time: 0 };
     },
-    [snapPreview, store.nodes, store.edges, store.currentSubcanvasId, storeInstance]
+    [snapPreview, store.nodes, storeInstance]
   );
 
   const onConnect = useCallback(
@@ -429,29 +386,14 @@ export function AtollCanvas() {
     [storeInstance]
   );
 
-  // Combine actual nodes with the ghost snap preview node
-  const renderNodes = useMemo(() => {
-    if (!snapPreview) return nodes;
-    const ghostNode: Node = {
-      id: '__snap_preview__',
-      type: 'snapPreview',
-      position: { x: snapPreview.x, y: snapPreview.y },
-      data: { width: snapPreview.width, height: snapPreview.height },
-      style: { width: snapPreview.width, height: snapPreview.height, pointerEvents: 'none' },
-      selectable: false,
-      draggable: false,
-      zIndex: 1000,
-    };
-    return [...nodes, ghostNode];
-  }, [nodes, snapPreview]);
-
   return (
     <div className="w-full h-full bg-[#F8FAFC]">
       <ReactFlow
-        nodes={renderNodes}
+        nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        onNodeClick={onNodeClick}
         onNodeDragStart={onNodeDragStart}
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
@@ -461,7 +403,7 @@ export function AtollCanvas() {
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         defaultEdgeOptions={{
-          type: 'smoothstep',
+          type: 'default',
           animated: false,
           style: { stroke: '#526D82', strokeWidth: 2, opacity: 0.9 },
         }}
@@ -488,6 +430,28 @@ export function AtollCanvas() {
           gap={24}
           size={1.2}
         />
+
+        {/* ViewportPortal: 100% Reliable Ghost Snap Highlight Box */}
+        <ViewportPortal>
+          {snapPreview && (
+            <div
+              style={{
+                position: 'absolute',
+                transform: `translate(${snapPreview.x}px, ${snapPreview.y}px)`,
+                width: snapPreview.width,
+                height: snapPreview.height,
+                zIndex: 99999,
+                pointerEvents: 'none',
+              }}
+              className="rounded-[3px] border-2 border-dashed border-[#27374D] bg-[#9DB2BF]/45 shadow-lg flex items-center justify-center select-none"
+            >
+              <div className="bg-white/95 border border-[#526D82] text-[#27374D] text-[10px] font-mono font-bold px-2 py-0.5 rounded-[2px] shadow-xs">
+                스냅 위치
+              </div>
+            </div>
+          )}
+        </ViewportPortal>
+
         <Controls
           className="!bg-white/95 !border !border-[#DDE6ED] !rounded-[3px] !shadow-2xs overflow-hidden [&>button]:!bg-transparent [&>button]:!border-b [&>button]:!border-[#DDE6ED] [&>button]:!text-[#526D82] hover:[&>button]:!text-[#27374D] hover:[&>button]:!bg-[#DDE6ED]/40 [&>button_svg]:!fill-current !bottom-6 !left-6"
         />
@@ -506,3 +470,4 @@ export function AtollCanvas() {
     </div>
   );
 }
+
