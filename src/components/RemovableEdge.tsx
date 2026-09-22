@@ -1,4 +1,4 @@
-import { BaseEdge, EdgeLabelRenderer, EdgeProps, getSmoothStepPath } from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, EdgeProps, getBezierPath } from '@xyflow/react';
 import { X } from 'lucide-react';
 import { useAtollStoreInstance } from '../hooks/useAtollStore';
 
@@ -15,15 +15,14 @@ export function RemovableEdge({
   selected,
 }: EdgeProps) {
   const storeInstance = useAtollStoreInstance();
-  const [edgePath, labelX, labelY] = getSmoothStepPath({
+  const [edgePath, labelX, labelY] = getBezierPath({
     sourceX,
     sourceY,
     sourcePosition,
     targetX,
     targetY,
     targetPosition,
-    borderRadius: 6,
-    offset: 12,
+    curvature: 0.25,
   });
 
   return (
