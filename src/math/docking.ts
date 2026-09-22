@@ -355,3 +355,139 @@ export function areRectsDocked(rectA: Rect, rectB: Rect, tolerance: number = 4):
 
   return touchRight || touchLeft || touchBottom || touchTop;
 }
+
+/**
+ * 4-Way Centered Magnet Snap.
+ * Snaps strictly to the exact middle of the 4 faces:
+ * 1. Right Center:  x = target.x + target.width, y = target.y + (target.height - drag.height) / 2
+ * 2. Left Center:   x = target.x - drag.width,  y = target.y + (target.height - drag.height) / 2
+ * 3. Bottom Center: x = target.x + (target.width - drag.width) / 2, y = target.y + target.height
+ * 4. Top Center:    x = target.x + (target.width - drag.width) / 2, y = target.y - drag.height
+ */
+export function calculate4WayCenterSnap(
+  dragRect: Rect,
+  targetRect: Rect,
+  threshold: number = 42
+): DockSnapResult {
+  const candidates: CandidateSnap[] = [];
+
+  // 1. RIGHT CENTER: sits on right face of targetRect, vertically centered
+  const rightTargetX = targetRect.x + targetRect.width;
+  const rightTargetY = targetRect.y + (targetRect.height - dragRect.height) / 2;
+  const rightDistX = Math.abs(dragRect.x - rightTargetX);
+  const rightDistY = Math.abs(dragRect.y - rightTargetY);
+  const maxSpanY = Math.max(threshold * 1.5, (targetRect.height + dragRect.height) / 2);
+
+  if (rightDistX <= threshold && rightDistY <= maxSpanY) {
+    candidates.push({
+      side: 'right',
+      snappedX: rightTargetX,
+      snappedY: rightTargetY,
+      alignment: 'center',
+      primaryDistance: rightDistX,
+      secondaryDistance: rightDistY,
+      guideline: {
+        x1: rightTargetX,
+        y1: Math.min(rightTargetY, targetRect.y) - 12,
+        x2: rightTargetX,
+        y2: Math.max(rightTargetY + dragRect.height, targetRect.y + targetRect.height) + 12,
+      },
+    });
+  }
+
+  // 2. LEFT CENTER: sits on left face of targetRect, vertically centered
+  const leftTargetX = targetRect.x - dragRect.width;
+  const leftTargetY = targetRect.y + (targetRect.height - dragRect.height) / 2;
+  const leftDistX = Math.abs(dragRect.x - leftTargetX);
+  const leftDistY = Math.abs(dragRect.y - leftTargetY);
+
+  if (leftDistX <= threshold && leftDistY <= maxSpanY) {
+    candidates.push({
+      side: 'left',
+      snappedX: leftTargetX,
+      snappedY: leftTargetY,
+      alignment: 'center',
+      primaryDistance: leftDistX,
+      secondaryDistance: leftDistY,
+      guideline: {
+        x1: targetRect.x,
+        y1: Math.min(leftTargetY, targetRect.y) - 12,
+        x2: targetRect.x,
+        y2: Math.max(leftTargetY + dragRect.height, targetRect.y + targetRect.height) + 12,
+      },
+    });
+  }
+
+  // 3. BOTTOM CENTER: sits on bottom face of targetRect, horizontally centered
+  const bottomTargetX = targetRect.x + (targetRect.width - dragRect.width) / 2;
+  const bottomTargetY = targetRect.y + targetRect.height;
+  const bottomDistX = Math.abs(dragRect.x - bottomTargetX);
+  const bottomDistY = Math.abs(dragRect.y - bottomTargetY);
+  const maxSpanX = Math.max(threshold * 1.5, (targetRect.width + dragRect.width) / 2);
+
+  if (bottomDistY <= threshold && bottomDistX <= maxSpanX) {
+    candidates.push({
+      side: 'bottom',
+      snappedX: bottomTargetX,
+      snappedY: bottomTargetY,
+      alignment: 'center',
+      primaryDistance: bottomDistY,
+      secondaryDistance: bottomDistX,
+      guideline: {
+        x1: Math.min(bottomTargetX, targetRect.x) - 12,
+        y1: bottomTargetY,
+        x2: Math.max(bottomTargetX + dragRect.width, targetRect.x + targetRect.width) + 12,
+        y2: bottomTargetY,
+      },
+    });
+  }
+
+  // 4. TOP CENTER: sits on top face of targetRect, horizontally centered
+  const topTargetX = targetRect.x + (targetRect.width - dragRect.width) / 2;
+  const topTargetY = targetRect.y - dragRect.height;
+  const topDistX = Math.abs(dragRect.x - topTargetX);
+  const topDistY = Math.abs(dragRect.y - topTargetY);
+
+  if (topDistY <= threshold && topDistX <= maxSpanX) {
+    candidates.push({
+      side: 'top',
+      snappedX: topTargetX,
+      snappedY: topTargetY,
+      alignment: 'center',
+      primaryDistance: topDistY,
+      secondaryDistance: topDistX,
+      guideline: {
+        x1: Math.min(topTargetX, targetRect.x) - 12,
+        y1: targetRect.y,
+        x2: Math.max(topTargetX + dragRect.width, targetRect.x + targetRect.width) + 12,
+        y2: targetRect.y,
+      },
+    });
+  }
+
+  if (candidates.length === 0) {
+    return {
+      isSnapped: false,
+      snappedX: dragRect.x,
+      snappedY: dragRect.y,
+    };
+  }
+
+  // Weight primary gap heavier than center deviation
+  candidates.sort((a, b) => {
+    const scoreA = a.primaryDistance * 1.2 + a.secondaryDistance * 0.8;
+    const scoreB = b.primaryDistance * 1.2 + b.secondaryDistance * 0.8;
+    return scoreA - scoreB;
+  });
+
+  const best = candidates[0];
+
+  return {
+    isSnapped: true,
+    snappedX: best.snappedX,
+    snappedY: best.snappedY,
+    side: best.side,
+    alignment: 'center',
+    guideline: best.guideline,
+  };
+}

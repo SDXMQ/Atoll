@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateAABBDockSnap, areRectsDocked, Rect } from '../src/math/docking';
+import { calculateAABBDockSnap, calculate4WayCenterSnap, areRectsDocked, Rect } from '../src/math/docking';
 
 describe('AABB Magnet Dock Snap Math (calculateAABBDockSnap)', () => {
   const target: Rect = { x: 100, y: 100, width: 200, height: 100 };
@@ -222,5 +222,65 @@ describe('AABB Magnet Dock Snap Math (calculateAABBDockSnap)', () => {
       expect(areRectsDocked(base, disjointY, 4)).toBe(false);
     });
   });
+
+  describe('Strict 4-Way Centered Magnet Snap (calculate4WayCenterSnap)', () => {
+    const target: Rect = { x: 100, y: 100, width: 200, height: 100 };
+    const drag: Rect = { x: 0, y: 0, width: 120, height: 60 };
+
+    it('snaps strictly to RIGHT CENTER: target.x + target.width and vertically centered', () => {
+      // Approach right face
+      const moving = { ...drag, x: 310, y: 115 };
+      const res = calculate4WayCenterSnap(moving, target, 40);
+
+      expect(res.isSnapped).toBe(true);
+      expect(res.side).toBe('right');
+      expect(res.alignment).toBe('center');
+      expect(res.snappedX).toBe(target.x + target.width); // 300
+      expect(res.snappedY).toBe(target.y + (target.height - drag.height) / 2); // 100 + (100 - 60)/2 = 120
+    });
+
+    it('snaps strictly to LEFT CENTER: target.x - drag.width and vertically centered', () => {
+      // Approach left face
+      const moving = { ...drag, x: -30, y: 125 };
+      const res = calculate4WayCenterSnap(moving, target, 40);
+
+      expect(res.isSnapped).toBe(true);
+      expect(res.side).toBe('left');
+      expect(res.alignment).toBe('center');
+      expect(res.snappedX).toBe(target.x - drag.width); // 100 - 120 = -20
+      expect(res.snappedY).toBe(target.y + (target.height - drag.height) / 2); // 120
+    });
+
+    it('snaps strictly to BOTTOM CENTER: target.y + target.height and horizontally centered', () => {
+      // Approach bottom face
+      const moving = { ...drag, x: 135, y: 210 };
+      const res = calculate4WayCenterSnap(moving, target, 40);
+
+      expect(res.isSnapped).toBe(true);
+      expect(res.side).toBe('bottom');
+      expect(res.alignment).toBe('center');
+      expect(res.snappedX).toBe(target.x + (target.width - drag.width) / 2); // 100 + (200 - 120)/2 = 140
+      expect(res.snappedY).toBe(target.y + target.height); // 200
+    });
+
+    it('snaps strictly to TOP CENTER: target.y - drag.height and horizontally centered', () => {
+      // Approach top face
+      const moving = { ...drag, x: 145, y: 30 };
+      const res = calculate4WayCenterSnap(moving, target, 40);
+
+      expect(res.isSnapped).toBe(true);
+      expect(res.side).toBe('top');
+      expect(res.alignment).toBe('center');
+      expect(res.snappedX).toBe(target.x + (target.width - drag.width) / 2); // 140
+      expect(res.snappedY).toBe(target.y - drag.height); // 100 - 60 = 40
+    });
+
+    it('does not snap when distance exceeds threshold', () => {
+      const farAway = { ...drag, x: 500, y: 500 };
+      const res = calculate4WayCenterSnap(farAway, target, 40);
+      expect(res.isSnapped).toBe(false);
+    });
+  });
 });
+
 
