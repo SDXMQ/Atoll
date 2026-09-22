@@ -44,6 +44,13 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
   }, []);
 
   useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${Math.max(44, textareaRef.current.scrollHeight)}px`;
+    }
+  }, [content]);
+
+  useEffect(() => {
     if (attachedMedia && !attachedMedia.url) {
       mediaInputRef.current?.focus();
     }
@@ -113,14 +120,14 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
   const canSubmit = Boolean(content.trim() || attachedMedia?.url?.trim());
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-between p-6 bg-[#F8FAFC] text-[#27374D] select-none animate-in fade-in duration-200">
-      {/* Top Header */}
-      <div className="w-full flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-[4px] bg-[#27374D] flex items-center justify-center text-white shadow-xs">
-            <Sparkles className="w-3.5 h-3.5" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#F8FAFC] text-[#27374D] select-none animate-in fade-in duration-200">
+      {/* Absolute Top Header */}
+      <header className="absolute top-6 left-6 right-6 flex items-center justify-between pointer-events-auto">
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-[6px] bg-[#27374D] flex items-center justify-center text-white shadow-xs">
+            <Sparkles className="w-4 h-4" />
           </div>
-          <span className="font-mono text-xs font-bold tracking-widest text-[#27374D]">
+          <span className="font-mono text-sm font-bold tracking-widest text-[#27374D]">
             ATOLL
           </span>
         </div>
@@ -129,28 +136,28 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
           variant="ghost"
           size="sm"
           onClick={onDismiss}
-          className="text-xs text-[#526D82] hover:text-[#27374D] gap-1.5 rounded-full px-3"
+          className="text-xs sm:text-sm text-[#526D82] hover:text-[#27374D] gap-1.5 rounded-full px-3.5 py-1.5"
         >
           <span>캔버스 이동</span>
-          <ArrowRight className="w-3.5 h-3.5" />
+          <ArrowRight className="w-4 h-4" />
         </Button>
-      </div>
+      </header>
 
-      {/* Main Centered Section (ChatGPT Style) */}
-      <div className="w-full max-w-2xl mx-auto flex flex-col items-center my-auto px-4">
-        {/* Atoll Hero Typography */}
-        <h1 className="text-4xl sm:text-5xl font-mono font-bold tracking-tight text-[#27374D] mb-2 text-center select-none">
+      {/* Main Centered Section (ChatGPT Style Visual Center) */}
+      <main className="w-full max-w-2xl mx-auto flex flex-col items-center justify-center px-4 -mt-6 sm:-mt-10">
+        {/* Atoll Hero Typography - Enlarged */}
+        <h1 className="text-5xl sm:text-6xl md:text-7xl font-mono font-bold tracking-tight text-[#27374D] mb-2.5 text-center select-none">
           Atoll
         </h1>
-        <p className="text-xs sm:text-sm text-[#526D82] text-center mb-8 font-sans">
+        <p className="text-sm sm:text-base text-[#526D82] text-center mb-8 sm:mb-10 font-sans">
           어떤 생각이든 자유롭게 기록하고 연결하세요
         </p>
 
         {/* Rounded Input Capsule Box */}
-        <div className="w-full bg-white rounded-2xl sm:rounded-3xl border border-[#DDE6ED] shadow-sm hover:shadow focus-within:shadow-md focus-within:border-[#526D82] transition-all p-3 sm:p-4 flex flex-col gap-2.5">
+        <div className="w-full bg-white rounded-2xl sm:rounded-3xl border border-[#DDE6ED] shadow-sm hover:shadow focus-within:shadow-md focus-within:border-[#526D82] transition-all p-2.5 sm:p-3.5 flex flex-col gap-2">
           {/* Attached Media Section */}
           {attachedMedia && (
-            <div className="flex items-center gap-2 px-3 py-2 bg-[#F8FAFC] border border-[#DDE6ED] rounded-xl text-xs">
+            <div className="flex items-center gap-2 px-3 py-2 bg-[#F8FAFC] border border-[#DDE6ED] rounded-xl text-xs sm:text-sm">
               {attachedMedia.type === 'image' && (
                 <ImageIcon className="w-4 h-4 text-[#526D82] shrink-0" />
               )}
@@ -176,66 +183,51 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                     ? 'YouTube URL 입력...'
                     : '문서/PDF 링크 입력...'
                 }
-                className="flex-1 bg-transparent border-none outline-none text-xs text-[#27374D] placeholder:text-[#9DB2BF]"
+                className="flex-1 bg-transparent border-none outline-none text-xs sm:text-sm text-[#27374D] placeholder:text-[#9DB2BF]"
               />
 
               <button
                 type="button"
                 onClick={() => setAttachedMedia(null)}
-                className="p-1 rounded-full text-[#9DB2BF] hover:text-[#27374D] hover:bg-[#DDE6ED]/50 transition-colors"
+                className="p-1 rounded-full text-[#9DB2BF] hover:text-[#27374D] hover:bg-[#DDE6ED]/50 transition-colors cursor-pointer"
                 title="첨부 취소"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
           )}
 
-          {/* Textarea */}
-          <textarea
-            ref={textareaRef}
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              attachedMedia
-                ? '아이디어에 대한 메모나 설명을 덧붙여보세요...'
-                : '아이디어나 메모를 적어보세요...'
-            }
-            rows={2}
-            className="w-full resize-none px-1 py-1 text-sm sm:text-base text-[#27374D] bg-transparent border-none outline-none leading-relaxed placeholder:text-[#9DB2BF]"
-          />
-
-          {/* Bottom Toolbar: Plus menu (left) & Send button (right) */}
-          <div className="flex items-center justify-between pt-1 border-t border-[#DDE6ED]/60">
+          {/* Inline Input Row: [+] Button, Auto-expanding Textarea, Send Button */}
+          <div className="flex items-end gap-2 w-full">
             {/* Left: + Button for Multimedia */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="w-8 h-8 rounded-full border border-[#DDE6ED] hover:border-[#526D82] text-[#526D82] hover:text-[#27374D] hover:bg-[#F8FAFC] flex items-center justify-center transition-all cursor-pointer"
+                  className="w-10 h-10 rounded-full shrink-0 border border-[#DDE6ED] hover:border-[#526D82] text-[#526D82] hover:text-[#27374D] hover:bg-[#F8FAFC] flex items-center justify-center transition-all cursor-pointer mb-0.5"
                   title="멀티미디어 추가"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-5 h-5" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-44">
+              <DropdownMenuContent align="start" className="w-48">
                 <DropdownMenuItem
                   onClick={() => setAttachedMedia({ type: 'image', url: '' })}
-                  className="cursor-pointer"
+                  className="cursor-pointer py-2 text-xs sm:text-sm"
                 >
                   <ImageIcon className="w-4 h-4 mr-2 text-[#526D82]" />
                   <span>이미지 추가</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setAttachedMedia({ type: 'video', url: '' })}
-                  className="cursor-pointer"
+                  className="cursor-pointer py-2 text-xs sm:text-sm"
                 >
                   <Video className="w-4 h-4 mr-2 text-[#526D82]" />
                   <span>유튜브 영상 추가</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setAttachedMedia({ type: 'pdf', url: '' })}
-                  className="cursor-pointer"
+                  className="cursor-pointer py-2 text-xs sm:text-sm"
                 >
                   <FileUp className="w-4 h-4 mr-2 text-[#526D82]" />
                   <span>문서 / PDF 추가</span>
@@ -243,37 +235,53 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               </DropdownMenuContent>
             </DropdownMenu>
 
+            {/* Center: Auto-expanding Textarea (1-line initial, smoothly expands) */}
+            <textarea
+              ref={textareaRef}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                attachedMedia
+                  ? '아이디어에 대한 메모나 설명을 덧붙여보세요...'
+                  : '어떤 생각이든 자유롭게 적어보세요...'
+              }
+              rows={1}
+              style={{ minHeight: '44px' }}
+              className="flex-1 resize-none py-2 px-2 text-base sm:text-lg text-[#27374D] bg-transparent border-none outline-none leading-relaxed placeholder:text-[#9DB2BF] max-h-48 overflow-y-auto"
+            />
+
             {/* Right: Circular Send Button */}
             <button
               type="button"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all shadow-xs ${
+              className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-all shadow-xs mb-0.5 ${
                 canSubmit
                   ? 'bg-[#27374D] text-white hover:bg-[#526D82] cursor-pointer'
                   : 'bg-[#DDE6ED] text-[#9DB2BF] cursor-not-allowed opacity-60'
               }`}
               title="아이디어 기록 (Enter)"
             >
-              <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+              <ArrowUp className="w-5 h-5 stroke-[2.5]" />
             </button>
           </div>
         </div>
 
         {/* Keyboard shortcut guide */}
-        <div className="flex items-center gap-1.5 mt-3 text-[11px] text-[#9DB2BF] font-mono select-none">
-          <Kbd className="px-1.5 py-0.5 text-[10px]">Enter</Kbd>
+        <div className="flex items-center gap-1.5 mt-3.5 text-xs text-[#9DB2BF] font-mono select-none">
+          <Kbd className="px-1.5 py-0.5 text-[11px]">Enter</Kbd>
           <span>새 블럭 생성</span>
           <span className="mx-1">•</span>
-          <Kbd className="px-1.5 py-0.5 text-[10px]">Shift + Enter</Kbd>
+          <Kbd className="px-1.5 py-0.5 text-[11px]">Shift + Enter</Kbd>
           <span>줄바꿈</span>
         </div>
-      </div>
+      </main>
 
-      {/* Footer Branding */}
-      <div className="w-full text-center text-[10px] text-[#9DB2BF] font-mono">
+      {/* Absolute Bottom Footer */}
+      <footer className="absolute bottom-6 left-0 right-0 text-center text-xs text-[#9DB2BF] font-mono pointer-events-none">
         Atoll • Spatial Idea Canvas
-      </div>
+      </footer>
     </div>
   );
 }
