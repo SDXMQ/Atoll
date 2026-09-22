@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { Handle, Position, NodeProps } from '@xyflow/react';
 import {
   FileText,
@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { AtollNode, PortPosition } from '../state/types';
+import { areRectsDocked, Rect } from '../math/docking';
 import { runCodeSandbox, ExecutionResult } from '../sandbox/runner';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
@@ -60,6 +61,40 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   // Code runner state
   const [isRunning, setIsRunning] = useState(false);
   const [runResult, setRunResult] = useState<ExecutionResult | null>(null);
+
+  // Check if this block is physically docked/touching another block on the canvas
+  const isDocked = useMemo(() => {
+    const currRect: Rect = {
+      x: nodeData.x || 0,
+      y: nodeData.y || 0,
+      width: nodeData.width || 260,
+      height: nodeData.height || 140,
+    };
+    for (const other of Object.values(store.nodes)) {
+      if (other.id === id || (other.subcanvasId ?? null) !== (nodeData.subcanvasId ?? null)) continue;
+      const otherRect: Rect = {
+        x: other.x || 0,
+        y: other.y || 0,
+        width: other.width || 260,
+        height: other.height || 140,
+      };
+      if (areRectsDocked(currRect, otherRect, 6)) {
+        return true;
+      }
+    }
+    return false;
+  }, [store.nodes, id, nodeData.x, nodeData.y, nodeData.width, nodeData.height, nodeData.subcanvasId]);
+
+  const handleSeparateSnap = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    storeInstance.addNode({
+      ...nodeData,
+      id,
+      x: (nodeData.x || 0) + 36,
+      y: (nodeData.y || 0) + 36,
+    });
+    toast.success('스냅이 분리되었습니다.');
+  };
 
   useEffect(() => {
     setTitle(nodeData.title || '');
@@ -478,6 +513,18 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               <span>심볼릭 링크</span>
             </Badge>
           )}
+
+          {/* Snap Docked Disconnect Button */}
+          {isDocked && (
+            <button
+              onClick={handleSeparateSnap}
+              title="클릭하여 스냅 분리 (또는 단일 드래그하여 분리)"
+              className="flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded-[2px] bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 hover:border-rose-300 transition-colors cursor-pointer"
+            >
+              <Unlink className="w-2.5 h-2.5" />
+              <span>스냅 해제</span>
+            </button>
+          )}
         </div>
 
         {/* Action Dropdown Menu */}
@@ -513,6 +560,12 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 <Copy className="w-3.5 h-3.5 mr-1" />
                 독립 복제
               </DropdownMenuItem>
+              {isDocked && (
+                <DropdownMenuItem onClick={handleSeparateSnap}>
+                  <Unlink className="w-3.5 h-3.5 mr-1 text-rose-500" />
+                  스냅 분리 (밀어내기)
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={handleStash}>
                 <Archive className="w-3.5 h-3.5 mr-1 text-[#526D82]" />
                 창고에 보관
