@@ -537,7 +537,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           {isDocked && (
             <button
               onClick={handleSeparateSnap}
-              title="클릭하여 스냅 분리 (또는 단일 드래그하여 분리)"
+              title="클릭하여 스냅 분리 (또는 더블클릭 드래그하여 분리)"
               className="flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded-[2px] bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 hover:border-rose-300 transition-colors cursor-pointer"
             >
               <Unlink className="w-2.5 h-2.5" />
@@ -546,16 +546,12 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           )}
         </div>
 
-        {/* Header Actions: Subpage Double-Click Button + Dropdown Menu */}
+        {/* Header Actions: Subpage Button + Dropdown Menu */}
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onDoubleClick={handleEnterSubpage}
-            onClick={(e) => {
-              e.stopPropagation();
-              toast.info('더블클릭하면 세부페이지로 이동합니다.', { duration: 1500 });
-            }}
-            title="더블클릭하여 세부페이지 열기"
+            onClick={handleEnterSubpage}
+            title="클릭하여 세부페이지 열기"
             className="flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-[2px] bg-[#DDE6ED]/40 hover:bg-[#27374D] text-[#27374D] hover:text-white border border-[#9DB2BF]/30 transition-all cursor-pointer shadow-2xs group/subbtn active:scale-95"
           >
             <FolderOpen className="w-3 h-3 transition-transform group-hover/subbtn:scale-110" />

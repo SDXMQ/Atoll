@@ -69,9 +69,9 @@ export function AtollCanvas() {
   const viewportCache = useRef<Record<string, Viewport>>({});
   const prevSubcanvasId = useRef<string | null>(null);
 
-  // Click timing tracking for double-click drag vs single-click disconnect drag
+  // Click timing tracking for double-click disconnect drag vs single-click cluster drag
   const clickHistory = useRef<{ id: string; time: number }>({ id: '', time: 0 });
-  const isDoubleDrag = useRef(false);
+  const isClusterDrag = useRef(true);
   const dragStartPos = useRef<{ x: number; y: number } | null>(null);
   const clusterNodes = useRef<Map<string, { x: number; y: number }>>(new Map());
 
@@ -185,21 +185,23 @@ export function AtollCanvas() {
     clickHistory.current = { id: node.id, time: Date.now() };
   }, []);
 
-  // Track double-click drag vs single-click disconnect drag on start
+  // Track single-click cluster drag vs double-click disconnect drag on start
   const onNodeDragStart = useCallback(
     (_: any, draggedNode: Node) => {
       const now = Date.now();
       const wasDouble =
         clickHistory.current.id === draggedNode.id && now - clickHistory.current.time < 500;
-      isDoubleDrag.current = wasDouble;
+
+      // 역할 교체: 기본 싱글클릭 드래그는 스냅된 덩어리를 함께 이동시키고,
+      // 더블클릭 드래그는 스냅을 분리하여 블럭을 단독으로 떼어냄!
+      const shouldMoveCluster = !wasDouble;
+      isClusterDrag.current = shouldMoveCluster;
       clickHistory.current = { id: draggedNode.id, time: now };
 
       dragStartPos.current = { x: draggedNode.position.x, y: draggedNode.position.y };
       clusterNodes.current.clear();
 
-      // Only gather docked cluster if double-clicked
-      // (Single click drag will just disconnect the node and move it individually!)
-      if (wasDouble) {
+      if (shouldMoveCluster) {
         const currentNodes = nodes;
         const visited = new Set<string>([draggedNode.id]);
         const queue = [draggedNode.id];
@@ -236,11 +238,11 @@ export function AtollCanvas() {
     [nodes]
   );
 
-  // Synchronized Cluster Drag (if double-clicked) & Ghost Snap Preview calculation
+  // Synchronized Cluster Drag (Default Single Drag) & Ghost Snap Preview calculation
   const onNodeDrag = useCallback(
     (_: any, draggedNode: Node) => {
-      // 1. Move docked cluster nodes together in real-time if double-drag active
-      if (isDoubleDrag.current && dragStartPos.current && clusterNodes.current.size > 1) {
+      // 1. Move docked cluster nodes together in real-time if cluster drag active
+      if (isClusterDrag.current && dragStartPos.current && clusterNodes.current.size > 1) {
         const dx = draggedNode.position.x - dragStartPos.current.x;
         const dy = draggedNode.position.y - dragStartPos.current.y;
 
@@ -275,7 +277,7 @@ export function AtollCanvas() {
       for (const otherNode of nodes) {
         // Do not snap to nodes that are currently being dragged
         if (
-          (isDoubleDrag.current && clusterNodes.current.has(otherNode.id)) ||
+          (isClusterDrag.current && clusterNodes.current.has(otherNode.id)) ||
           otherNode.id === draggedNode.id
         ) {
           continue;
@@ -365,7 +367,7 @@ export function AtollCanvas() {
       const finalDy = finalY - startPos.y;
 
       // Persist positions to store
-      if (isDoubleDrag.current && clusterNodes.current.size > 1) {
+      if (isClusterDrag.current && clusterNodes.current.size > 1) {
         for (const [id, initPos] of clusterNodes.current.entries()) {
           const existing = store.nodes[id];
           if (existing) {
@@ -389,7 +391,7 @@ export function AtollCanvas() {
 
       dragStartPos.current = null;
       clusterNodes.current.clear();
-      isDoubleDrag.current = false;
+      isClusterDrag.current = true;
       clickHistory.current = { id: '', time: 0 };
     },
     [snapPreview, store.nodes, store.edges, storeInstance]
