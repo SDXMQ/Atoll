@@ -20,6 +20,7 @@ import {
   ExternalLink,
   FolderOpen,
   Share2,
+  Unlink,
 } from 'lucide-react';
 import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { AtollNode, PortPosition } from '../state/types';
@@ -299,6 +300,28 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     toast.info('블럭이 창고(Vault)에 보관되었습니다.');
   };
 
+  const handleDisconnectAll = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const allEdges = Object.values(store.edges);
+    const related = allEdges.filter(
+      (edge) =>
+        edge.sourceNodeId === id ||
+        edge.targetNodeId === id ||
+        edge.fromNodeId === id ||
+        edge.toNodeId === id
+    );
+
+    if (related.length === 0) {
+      toast.info('연결된 선이 없습니다.');
+      return;
+    }
+
+    for (const edge of related) {
+      storeInstance.removeEdge(edge.id);
+    }
+    toast.success(`${related.length}개의 연결선이 끊어졌습니다.`);
+  };
+
   const handleDelete = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     storeInstance.removeNode(id);
@@ -493,6 +516,10 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               <DropdownMenuItem onClick={handleStash}>
                 <Archive className="w-3.5 h-3.5 mr-1 text-[#526D82]" />
                 창고에 보관
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleDisconnectAll}>
+                <Unlink className="w-3.5 h-3.5 mr-1 text-amber-600" />
+                연결선 모두 끊기
               </DropdownMenuItem>
 
               <DropdownMenuSeparator />

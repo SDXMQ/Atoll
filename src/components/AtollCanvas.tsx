@@ -13,6 +13,7 @@ import {
 } from '@xyflow/react';
 import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { CustomNode } from './CustomNode';
+import { RemovableEdge } from './RemovableEdge';
 import { calculateAABBDockSnap, Rect } from '../math/docking';
 import { PortPosition } from '../state/types';
 
@@ -43,7 +44,10 @@ const nodeTypes = {
   pdf: CustomNode,
   snapPreview: SnapPreviewNode,
 };
-const edgeTypes = {};
+const edgeTypes = {
+  default: RemovableEdge,
+  smoothstep: RemovableEdge,
+};
 
 export function AtollCanvas() {
   const store = useAtollStore();
@@ -388,6 +392,16 @@ export function AtollCanvas() {
     [storeInstance, store.currentSubcanvasId]
   );
 
+  // Handle keyboard Delete / Backspace edge removal
+  const onDelete = useCallback(
+    ({ edges: deletedEdges }: { edges: Edge[] }) => {
+      for (const e of deletedEdges) {
+        storeInstance.removeEdge(e.id);
+      }
+    },
+    [storeInstance]
+  );
+
   // Combine actual nodes with the ghost snap preview node
   const renderNodes = useMemo(() => {
     if (!snapPreview) return nodes;
@@ -415,6 +429,8 @@ export function AtollCanvas() {
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         onConnect={onConnect}
+        onDelete={onDelete}
+        deleteKeyCode={['Backspace', 'Delete']}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         defaultEdgeOptions={{
