@@ -20,6 +20,9 @@ const nodeTypes = {
   code: CustomNode,
   preview: CustomNode,
   card: CustomNode,
+  image: CustomNode,
+  video: CustomNode,
+  pdf: CustomNode,
 };
 const edgeTypes = {};
 
@@ -36,56 +39,60 @@ export function AtollCanvas() {
       const centerX = window.innerWidth > 900 ? window.innerWidth / 2 : 450;
       const centerY = window.innerHeight > 600 ? window.innerHeight / 2 : 300;
 
-      // 1. Welcome Memo Node
+      // 1. Welcome Memo Block
       storeInstance.addNode({
         id: 'seed-memo-1',
         type: 'memo',
-        x: centerX - 360,
+        x: centerX - 380,
         y: centerY - 140,
         width: 250,
         height: 140,
-        title: '✦ Project Atoll 워크스페이스',
-        content: '마찰 없는 즉각적 생각 포착과 실행 샌드박스를 경험해보세요.\n더블클릭으로 텍스트를 바로 편집할 수 있습니다.',
+        title: '✦ 스쳐가는 생각의 시작',
+        content: '각 블럭의 상하좌우 (+) 버튼을 누르면 연관된 생각이 스냅 연결됩니다.\n멀리 있는 블럭은 점을 드래그해 연결하세요.',
       });
 
-      // 2. Code Sandbox Node
+      // 2. Image Media Reference Block
       storeInstance.addNode({
-        id: 'seed-code-1',
-        type: 'code',
-        x: centerX - 60,
+        id: 'seed-img-1',
+        type: 'image',
+        x: centerX - 70,
         y: centerY - 160,
-        width: 300,
-        height: 240,
-        title: '💻 피보나치 수열 생성기',
-        content: `// 10번째 피보나치 수 계산\nfunction fib(n) {\n  return n <= 1 ? n : fib(n - 1) + fib(n - 2);\n}\nconst result = fib(10);\nconsole.log("F(10) =", result);\nreturn { fib10: result };`,
+        width: 280,
+        height: 220,
+        title: '🖼️ 바다와 수평선 레퍼런스',
+        content: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&q=80',
+        metadata: {
+          mediaType: 'image',
+          mediaUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&q=80',
+        },
       });
 
-      // 3. Preview Node
+      // 3. Sub-Idea Result Block
       storeInstance.addNode({
-        id: 'seed-preview-1',
-        type: 'preview',
-        x: centerX + 290,
+        id: 'seed-memo-2',
+        type: 'memo',
+        x: centerX + 270,
         y: centerY - 120,
         width: 240,
         height: 120,
-        title: '🖼️ 실행 결과 프리뷰',
-        content: '연결된 코드 샌드박스의 연산 결과가 실시간으로 동기화됩니다.',
+        title: '💡 연결된 고찰',
+        content: '여러 형식(글, 이미지, 영상, PDF)의 생각이 하나의 맥락으로 이어집니다.',
       });
 
-      // Add connecting edges
+      // Connecting edges
       storeInstance.addEdge({
         id: 'seed-edge-1',
         sourceNodeId: 'seed-memo-1',
         sourcePort: 'right',
-        targetNodeId: 'seed-code-1',
+        targetNodeId: 'seed-img-1',
         targetPort: 'left',
       });
 
       storeInstance.addEdge({
         id: 'seed-edge-2',
-        sourceNodeId: 'seed-code-1',
+        sourceNodeId: 'seed-img-1',
         sourcePort: 'right',
-        targetNodeId: 'seed-preview-1',
+        targetNodeId: 'seed-memo-2',
         targetPort: 'left',
       });
     }
@@ -117,7 +124,7 @@ export function AtollCanvas() {
         targetHandle: e.targetPort || e.toPort,
         animated: true,
         style: {
-          stroke: '#a3e635',
+          stroke: '#526D82',
           strokeWidth: 2,
           opacity: 0.85,
         },
@@ -136,13 +143,14 @@ export function AtollCanvas() {
         sourcePort: connection.sourceHandle as any,
         targetNodeId: connection.target,
         targetPort: connection.targetHandle as any,
+        subcanvasId: store.currentSubcanvasId ?? undefined,
       });
     },
-    [storeInstance]
+    [storeInstance, store.currentSubcanvasId]
   );
 
   return (
-    <div className="w-full h-full bg-[#09090b]">
+    <div className="w-full h-full bg-[#F8FAFC]">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -154,23 +162,24 @@ export function AtollCanvas() {
         fitView
       >
         <Background
-          color="rgba(255, 255, 255, 0.08)"
+          color="rgba(82, 109, 130, 0.20)"
           variant={BackgroundVariant.Dots}
           gap={24}
           size={1.2}
         />
         <Controls
-          className="!bg-zinc-900/90 !border !border-white/15 !rounded-2xl !shadow-2xl !backdrop-blur-2xl overflow-hidden [&>button]:!bg-transparent [&>button]:!border-b [&>button]:!border-white/10 [&>button]:!text-zinc-400 hover:[&>button]:!text-white hover:[&>button]:!bg-white/10 [&>button_svg]:!fill-current !bottom-6 !left-6"
+          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-2xl !shadow-md overflow-hidden [&>button]:!bg-transparent [&>button]:!border-b [&>button]:!border-[#DDE6ED] [&>button]:!text-[#526D82] hover:[&>button]:!text-[#27374D] hover:[&>button]:!bg-[#DDE6ED]/50 [&>button_svg]:!fill-current !bottom-6 !left-6"
         />
         <MiniMap
           nodeStrokeWidth={3}
           nodeColor={(n: any) => {
-            if (n.data?.type === 'code') return '#38bdf8';
-            if (n.data?.type === 'preview') return '#c084fc';
-            return '#a3e635';
+            if (n.data?.type === 'image') return '#526D82';
+            if (n.data?.type === 'video') return '#27374D';
+            if (n.data?.type === 'pdf') return '#9DB2BF';
+            return '#27374D';
           }}
-          maskColor="rgba(9, 9, 11, 0.75)"
-          className="!bg-zinc-950/90 !border !border-white/15 !rounded-2xl !shadow-2xl !backdrop-blur-2xl overflow-hidden !bottom-6"
+          maskColor="rgba(248, 250, 252, 0.75)"
+          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-2xl !shadow-md overflow-hidden !bottom-6"
         />
       </ReactFlow>
     </div>

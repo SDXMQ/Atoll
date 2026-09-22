@@ -4,10 +4,11 @@ import { useAtollStoreInstance } from '../hooks/useAtollStore';
 import {
   Sparkles,
   X,
-  Lightbulb,
-  Code2,
-  Eye,
+  FileText,
   CornerDownLeft,
+  Image as ImageIcon,
+  Video,
+  FileUp,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
@@ -18,13 +19,13 @@ interface QuickCaptureBarProps {
   onOpenChange?: (open: boolean) => void;
 }
 
-type CaptureType = 'memo' | 'code' | 'preview';
+type CaptureType = 'memo' | 'image' | 'video' | 'pdf';
 
 export function QuickCaptureBar({
   open: controlledOpen,
   onOpenChange,
 }: QuickCaptureBarProps) {
-  const [internalOpen, setInternalOpen] = useState(true);
+  const [internalOpen, setInternalOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
   const open = isControlled ? controlledOpen : internalOpen;
 
@@ -62,31 +63,26 @@ export function QuickCaptureBar({
     const x = window.innerWidth / 2 - 120 + (Math.random() * 60 - 30);
     const y = window.innerHeight / 2 - 60 + (Math.random() * 60 - 30);
 
-    const defaultContent =
-      typeToUse === 'code'
-        ? `// 즉시 실행 가능한 JavaScript\nconst title = "${titleToUse}";\nconsole.log("실행 중:", title);\nreturn { status: "ok", title };`
-        : '';
-
     store.addNode({
-      id: `node-${Date.now()}`,
-      type: typeToUse,
+      id: `block-${Date.now()}`,
+      type: typeToUse as any,
       x,
       y,
-      width: typeToUse === 'code' ? 280 : 240,
-      height: typeToUse === 'code' ? 200 : 120,
+      width: typeToUse === 'memo' ? 260 : 300,
+      height: typeToUse === 'memo' ? 140 : 200,
       title: titleToUse,
-      content: defaultContent,
+      content: '',
     });
 
     setInputValue('');
-    toast.success(`'${titleToUse}' (${typeToUse}) 카드가 캔버스에 추가되었습니다!`);
+    toast.success(`'${titleToUse}' 블럭이 추가되었습니다!`);
     setOpen(false);
   };
 
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[300] flex items-start justify-center pt-24 px-4 bg-black/40 backdrop-blur-xs">
+        <div className="fixed inset-0 z-[300] flex items-start justify-center pt-24 px-4 bg-[#27374D]/35 backdrop-blur-xs">
           <motion.div
             initial={{ opacity: 0, scale: 0.96, y: -16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -95,7 +91,7 @@ export function QuickCaptureBar({
             className="w-full max-w-xl"
           >
             <Command
-              className="flex flex-col overflow-hidden bg-zinc-900/95 backdrop-blur-2xl border border-white/15 rounded-2xl shadow-2xl ring-1 ring-white/10"
+              className="flex flex-col overflow-hidden bg-white border border-[#DDE6ED] rounded-2xl shadow-2xl"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
@@ -104,64 +100,72 @@ export function QuickCaptureBar({
               }}
             >
               {/* Type Switcher Chips */}
-              <div className="flex items-center gap-1.5 px-4 pt-3 pb-1 border-b border-white/5 bg-zinc-950/40">
-                <span className="text-[10px] text-zinc-400 font-mono mr-1">TYPE:</span>
+              <div className="flex items-center gap-1.5 px-4 pt-3 pb-1 border-b border-[#DDE6ED] bg-[#F8FAFC]">
+                <span className="text-[10px] text-[#526D82] font-mono mr-1">TYPE:</span>
                 <button
                   type="button"
                   onClick={() => setSelectedType('memo')}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
                     selectedType === 'memo'
-                      ? 'bg-lime-400 text-zinc-950 font-semibold shadow-sm'
-                      : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                      ? 'bg-[#27374D] text-white shadow-xs'
+                      : 'text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60'
                   }`}
                 >
-                  <Lightbulb className="w-3 h-3" />
+                  <FileText className="w-3 h-3" />
                   메모
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedType('code')}
+                  onClick={() => setSelectedType('image')}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
-                    selectedType === 'code'
-                      ? 'bg-cyan-400 text-zinc-950 font-semibold shadow-sm'
-                      : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                    selectedType === 'image'
+                      ? 'bg-[#27374D] text-white shadow-xs'
+                      : 'text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60'
                   }`}
                 >
-                  <Code2 className="w-3 h-3" />
-                  코드 샌드박스
+                  <ImageIcon className="w-3 h-3" />
+                  이미지
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedType('preview')}
+                  onClick={() => setSelectedType('video')}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
-                    selectedType === 'preview'
-                      ? 'bg-purple-400 text-zinc-950 font-semibold shadow-sm'
-                      : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                    selectedType === 'video'
+                      ? 'bg-[#27374D] text-white shadow-xs'
+                      : 'text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60'
                   }`}
                 >
-                  <Eye className="w-3 h-3" />
-                  프리뷰
+                  <Video className="w-3 h-3" />
+                  영상
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedType('pdf')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
+                    selectedType === 'pdf'
+                      ? 'bg-[#27374D] text-white shadow-xs'
+                      : 'text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60'
+                  }`}
+                >
+                  <FileUp className="w-3 h-3" />
+                  PDF / 문서
                 </button>
               </div>
 
               {/* Search / Capture Input */}
-              <div className="flex items-center px-4 border-b border-white/10">
-                <Sparkles className="w-5 h-5 text-lime-400 mr-2 shrink-0 animate-pulse" />
+              <div className="flex items-center px-4 border-b border-[#DDE6ED]">
+                <Sparkles className="w-4 h-4 text-[#526D82] mr-2 shrink-0" />
                 <Command.Input
                   autoFocus
                   value={inputValue}
                   onValueChange={setInputValue}
-                  placeholder={
-                    selectedType === 'code'
-                      ? '실행할 코드 아이디어 제목 입력...'
-                      : '방금 무슨 생각 났어? (Enter로 사출)'
-                  }
-                  className="flex-1 h-14 bg-transparent outline-none text-white placeholder:text-zinc-500 text-sm md:text-base font-medium"
+                  placeholder="방금 무슨 생각 났어? (Enter로 추가)"
+                  className="flex-1 h-12 bg-transparent outline-none text-[#27374D] placeholder:text-[#9DB2BF] text-sm font-medium"
                 />
                 {inputValue ? (
                   <button
                     onClick={() => handleCapture()}
-                    className="flex items-center gap-1 px-2.5 py-1 text-xs bg-lime-400 text-black font-semibold rounded-lg hover:bg-lime-300 transition-colors mr-1.5"
+                    className="flex items-center gap-1 px-2.5 py-1 text-xs bg-[#27374D] text-white font-semibold rounded-lg hover:bg-[#526D82] transition-colors mr-1.5"
                   >
                     <span>추가</span>
                     <CornerDownLeft className="w-3 h-3" />
@@ -169,57 +173,32 @@ export function QuickCaptureBar({
                 ) : null}
                 <button
                   onClick={() => setOpen(false)}
-                  className="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"
+                  className="p-1 rounded-lg hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors"
                   title="닫기 (ESC)"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Quick Preset Action Suggestions */}
-              <Command.List className="p-2 space-y-1 max-h-48 overflow-y-auto">
-                <div className="text-[10px] text-zinc-500 font-mono px-2 py-1 uppercase tracking-wider">
-                  빠른 템플릿 생성
-                </div>
+              {/* Preset Action Suggestions */}
+              <Command.List className="p-2 space-y-0.5 max-h-40 overflow-y-auto">
                 <Command.Item
-                  onSelect={() => handleCapture('memo', '오늘의 핵심 아이디어')}
-                  className="flex items-center justify-between px-2.5 py-2 text-xs rounded-xl text-zinc-300 hover:bg-white/10 hover:text-white cursor-pointer transition-colors"
+                  onSelect={() => handleCapture('memo', '철학적 잡생각: 시간과 선택의 문제')}
+                  className="flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg text-[#526D82] hover:bg-[#DDE6ED]/60 hover:text-[#27374D] cursor-pointer"
                 >
                   <div className="flex items-center gap-2">
-                    <Lightbulb className="w-3.5 h-3.5 text-lime-400" />
-                    <span>💡 [메모] 오늘의 핵심 아이디어</span>
-                  </div>
-                  <Kbd>Enter</Kbd>
-                </Command.Item>
-
-                <Command.Item
-                  onSelect={() => handleCapture('code', '피보나치 수열 알고리즘')}
-                  className="flex items-center justify-between px-2.5 py-2 text-xs rounded-xl text-zinc-300 hover:bg-white/10 hover:text-white cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <Code2 className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>💻 [코드] 피보나치 수열 알고리즘</span>
-                  </div>
-                  <Kbd>Enter</Kbd>
-                </Command.Item>
-
-                <Command.Item
-                  onSelect={() => handleCapture('preview', 'UI 인터랙션 결과')}
-                  className="flex items-center justify-between px-2.5 py-2 text-xs rounded-xl text-zinc-300 hover:bg-white/10 hover:text-white cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <Eye className="w-3.5 h-3.5 text-purple-400" />
-                    <span>🖼️ [프리뷰] UI 인터랙션 결과</span>
+                    <FileText className="w-3.5 h-3.5 text-[#27374D]" />
+                    <span>철학적 잡생각: 시간과 선택의 문제</span>
                   </div>
                   <Kbd>Enter</Kbd>
                 </Command.Item>
               </Command.List>
 
               {/* Bottom Hotkey Help Bar */}
-              <div className="px-4 py-2 text-[11px] text-zinc-500 flex items-center justify-between bg-zinc-950/60 border-t border-white/5">
+              <div className="px-4 py-2 text-[11px] text-[#526D82] flex items-center justify-between bg-[#F8FAFC] border-t border-[#DDE6ED]">
                 <span className="flex items-center gap-1.5">
                   <Kbd>Enter</Kbd>
-                  <span>캔버스에 즉시 사출 착지</span>
+                  <span>캔버스에 즉시 저장</span>
                 </span>
                 <span className="flex items-center gap-1.5">
                   <Kbd>ESC</Kbd>

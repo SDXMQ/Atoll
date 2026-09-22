@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Handle, Position, NodeProps } from '@xyflow/react';
 import {
-  Lightbulb,
+  FileText,
   Code2,
   Eye,
   Archive,
@@ -12,10 +12,15 @@ import {
   Check,
   Edit3,
   Loader2,
-  Sparkles,
+  Image as ImageIcon,
+  Video,
+  FileUp,
+  Link as LinkIcon,
+  Plus,
+  ExternalLink,
 } from 'lucide-react';
-import { useAtollStoreInstance } from '../hooks/useAtollStore';
-import { AtollNode } from '../state/types';
+import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
+import { AtollNode, PortPosition } from '../state/types';
 import { runCodeSandbox, ExecutionResult } from '../sandbox/runner';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
@@ -30,7 +35,8 @@ import {
 import { toast } from 'sonner';
 
 export function CustomNode({ id, data, selected }: NodeProps) {
-  const store = useAtollStoreInstance();
+  const store = useAtollStore();
+  const storeInstance = useAtollStoreInstance();
   const nodeData = data as unknown as AtollNode;
 
   // Title edit state
@@ -40,11 +46,12 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
   // Content edit state
   const [isEditingContent, setIsEditingContent] = useState(false);
-  const [content, setContent] = useState(
-    nodeData.content ||
-      (nodeData.type === 'code'
-        ? `// 즉시 실행 가능한 JavaScript\nconst sum = [1, 2, 3, 4, 5].reduce((a, b) => a + b, 0);\nconsole.log("계산 결과:", sum);\nreturn sum;`
-        : '')
+  const [content, setContent] = useState(nodeData.content || '');
+
+  // Media URL edit state
+  const [isEditingMedia, setIsEditingMedia] = useState(false);
+  const [mediaUrl, setMediaUrl] = useState(
+    (nodeData.metadata?.mediaUrl as string) || nodeData.content || ''
   );
 
   // Code runner state
@@ -56,10 +63,11 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   }, [nodeData.title]);
 
   useEffect(() => {
-    if (nodeData.content !== undefined) {
-      setContent(nodeData.content);
+    setContent(nodeData.content || '');
+    if (nodeData.metadata?.mediaUrl) {
+      setMediaUrl(nodeData.metadata.mediaUrl as string);
     }
-  }, [nodeData.content]);
+  }, [nodeData.content, nodeData.metadata]);
 
   useEffect(() => {
     if (isEditingTitle && titleInputRef.current) {
@@ -71,22 +79,135 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   const saveTitle = () => {
     setIsEditingTitle(false);
     if (title.trim() !== nodeData.title) {
-      store.addNode({
+      const newTitle = title.trim() || '제목 없는 블럭';
+      storeInstance.addNode({
         ...nodeData,
         id,
-        title: title.trim() || '제목 없는 카드',
+        title: newTitle,
       });
-      toast.success('제목이 변경되었습니다.');
+
+      // Synchronize symbolic links if this is target or link
+      if (nodeData.isSymbolicLink && nodeData.symbolicTargetId) {
+        const target = store.nodes[nodeData.symbolicTargetId];
+        if (target) {
+          storeInstance.addNode({ ...target, title: newTitle });
+        }
+      }
+      toast.success('제목이 수정되었습니다.');
     }
   };
 
   const saveContent = (newContent: string) => {
     setContent(newContent);
-    store.addNode({
+    storeInstance.addNode({
       ...nodeData,
       id,
       content: newContent,
     });
+
+    if (nodeData.isSymbolicLink && nodeData.symbolicTargetId) {
+      const target = store.nodes[nodeData.symbolicTargetId];
+      if (target) {
+        storeInstance.addNode({ ...target, content: newContent });
+      }
+    }
+  };
+
+  const saveMediaUrl = () => {
+    setIsEditingMedia(false);
+    storeInstance.addNode({
+      ...nodeData,
+      id,
+      content: mediaUrl,
+      metadata: {
+        ...nodeData.metadata,
+        mediaUrl,
+      },
+    });
+    toast.success('미디어 링크가 업데이트되었습니다.');
+  };
+
+  // 4-Way Directional Snap Creation
+  const handleSnapCreate = (direction: PortPosition, e: React.MouseEvent) => {
+    e.stopPropagation();
+
+    const nodeWidth = nodeData.width || 260;
+    const nodeHeight = nodeData.height || 140;
+    const gap = 48;
+
+    let nextX = nodeData.x;
+    let nextY = nodeData.y;
+    let sourcePort: PortPosition = 'right';
+    let targetPort: PortPosition = 'left';
+
+    if (direction === 'right') {
+      nextX = nodeData.x + nodeWidth + gap;
+      nextY = nodeData.y;
+      sourcePort = 'right';
+      targetPort = 'left';
+    } else if (direction === 'bottom') {
+      nextX = nodeData.x;
+      nextY = nodeData.y + nodeHeight + gap;
+      sourcePort = 'bottom';
+      targetPort = 'top';
+    } else if (direction === 'left') {
+      nextX = nodeData.x - nodeWidth - gap;
+      nextY = nodeData.y;
+      sourcePort = 'left';
+      targetPort = 'right';
+    } else if (direction === 'top') {
+      nextX = nodeData.x;
+      nextY = nodeData.y - nodeHeight - gap;
+      sourcePort = 'top';
+      targetPort = 'bottom';
+    }
+
+    const newNodeId = `block-${Date.now()}`;
+    const newTitle = `연관: ${nodeData.title || '아이디어'}`;
+
+    // 1. Add new snapped node
+    storeInstance.addNode({
+      id: newNodeId,
+      type: 'memo',
+      x: nextX,
+      y: nextY,
+      width: 240,
+      height: 120,
+      title: newTitle,
+      content: '',
+      subcanvasId: nodeData.subcanvasId,
+    });
+
+    // 2. Add connecting edge
+    storeInstance.addEdge({
+      id: `edge-${Date.now()}`,
+      sourceNodeId: id,
+      sourcePort,
+      targetNodeId: newNodeId,
+      targetPort,
+      subcanvasId: nodeData.subcanvasId,
+    });
+
+    toast.success(`'${direction}' 방향으로 연관 아이디어 블럭이 연결되었습니다!`);
+  };
+
+  // Create Symbolic Link
+  const handleCreateSymbolicLink = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const linkId = `symlink-${Date.now()}`;
+    const targetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
+
+    storeInstance.addNode({
+      ...nodeData,
+      id: linkId,
+      x: (nodeData.x || 100) + 40,
+      y: (nodeData.y || 100) + 40,
+      title: nodeData.title,
+      isSymbolicLink: true,
+      symbolicTargetId: targetId,
+    });
+
+    toast.success('심볼릭 링크 블럭이 생성되었습니다. (내용이 원본과 동기화됩니다)');
   };
 
   const handleRunCode = async (e?: React.MouseEvent) => {
@@ -98,12 +219,12 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       const res = await runCodeSandbox(content, { timeoutMs: 3000 });
       setRunResult(res);
       if (res.success) {
-        toast.success(`코드 실행 성공 (${res.executionTimeMs}ms)`);
+        toast.success(`실행 완료 (${res.executionTimeMs}ms)`);
       } else {
-        toast.error(`코드 실행 에러: ${res.error}`);
+        toast.error(`실행 오류: ${res.error}`);
       }
     } catch (err: any) {
-      toast.error(`샌드박스 실행 실패: ${err?.message || err}`);
+      toast.error(`샌드박스 오류: ${err?.message || err}`);
     } finally {
       setIsRunning(false);
     }
@@ -111,107 +232,166 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
   const handleStash = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    store.stashToVault(id);
-    toast.info('노드가 창고(Vault)에 보관되었습니다.');
+    storeInstance.stashToVault(id);
+    toast.info('블럭이 창고(Vault)에 보관되었습니다.');
   };
 
   const handleDelete = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    store.removeNode(id);
-    toast.success('노드가 삭제되었습니다.');
+    storeInstance.removeNode(id);
+    toast.success('블럭이 삭제되었습니다.');
   };
 
   const handleDuplicate = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    const newId = `node-${Date.now()}`;
-    store.addNode({
+    const newId = `block-${Date.now()}`;
+    storeInstance.addNode({
       ...nodeData,
       id: newId,
       x: (nodeData.x || 100) + 30,
       y: (nodeData.y || 100) + 30,
-      title: `${nodeData.title || '노드'} (복사본)`,
+      title: `${nodeData.title || '블럭'} (복사본)`,
+      isSymbolicLink: false,
+      symbolicTargetId: undefined,
     });
-    toast.success('노드가 복제되었습니다.');
+    toast.success('블럭이 복제되었습니다.');
   };
 
   const handleChangeType = (newType: AtollNode['type']) => {
-    store.addNode({
+    storeInstance.addNode({
       ...nodeData,
       id,
       type: newType,
     });
-    toast.info(`카드 형식이 '${newType}'(으)로 변경되었습니다.`);
+    toast.info(`블럭 형식이 '${newType}'(으)로 변경되었습니다.`);
   };
 
   const getNodeIcon = () => {
     switch (nodeData.type) {
+      case 'image':
+        return <ImageIcon className="w-3.5 h-3.5 text-[#526D82]" />;
+      case 'video':
+        return <Video className="w-3.5 h-3.5 text-[#27374D]" />;
+      case 'pdf':
+        return <FileUp className="w-3.5 h-3.5 text-[#526D82]" />;
       case 'code':
-        return <Code2 className="w-3.5 h-3.5 text-cyan-400" />;
+        return <Code2 className="w-3.5 h-3.5 text-[#526D82]" />;
       case 'preview':
-        return <Eye className="w-3.5 h-3.5 text-purple-400" />;
-      case 'capsule':
-      case 'subcanvas':
-        return <Sparkles className="w-3.5 h-3.5 text-amber-400" />;
+        return <Eye className="w-3.5 h-3.5 text-[#9DB2BF]" />;
       default:
-        return <Lightbulb className="w-3.5 h-3.5 text-lime-400" />;
+        return <FileText className="w-3.5 h-3.5 text-[#27374D]" />;
     }
   };
 
-  const getBadgeVariant = () => {
-    switch (nodeData.type) {
-      case 'code':
-        return 'cyan';
-      case 'preview':
-        return 'purple';
-      case 'capsule':
-      case 'subcanvas':
-        return 'amber';
-      default:
-        return 'lime';
+  const getYoutubeEmbedUrl = (url?: string) => {
+    if (!url) return null;
+    try {
+      if (url.includes('youtube.com/watch?v=')) {
+        const id = url.split('v=')[1]?.split('&')[0];
+        return `https://www.youtube.com/embed/${id}`;
+      }
+      if (url.includes('youtu.be/')) {
+        const id = url.split('youtu.be/')[1]?.split('?')[0];
+        return `https://www.youtube.com/embed/${id}`;
+      }
+    } catch {
+      return null;
     }
+    return null;
   };
 
   return (
     <div
-      className={`group relative min-w-[220px] max-w-[340px] p-4 bg-zinc-900/85 hover:bg-zinc-900/95 border rounded-2xl shadow-2xl backdrop-blur-2xl transition-all duration-200 select-none ${
+      className={`group relative min-w-[220px] max-w-[340px] p-4 bg-white border rounded-2xl shadow-sm hover:shadow-md transition-all duration-200 select-none ${
         selected
-          ? 'border-lime-400/80 ring-2 ring-lime-400/40 shadow-lime-400/10'
-          : 'border-white/10 hover:border-white/20'
+          ? 'border-[#27374D] ring-2 ring-[#27374D]/25'
+          : 'border-[#DDE6ED] hover:border-[#9DB2BF]'
       }`}
     >
-      {/* 4-way 10px Anchor Ports */}
-      <Handle
-        type="target"
-        position={Position.Top}
-        id="top"
-        className="!w-3 !h-3 !bg-lime-400 !border-2 !border-zinc-900 transition-transform group-hover:scale-125 hover:!bg-lime-300 shadow-sm"
-      />
-      <Handle
-        type="source"
-        position={Position.Right}
-        id="right"
-        className="!w-3 !h-3 !bg-lime-400 !border-2 !border-zinc-900 transition-transform group-hover:scale-125 hover:!bg-lime-300 shadow-sm"
-      />
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="bottom"
-        className="!w-3 !h-3 !bg-lime-400 !border-2 !border-zinc-900 transition-transform group-hover:scale-125 hover:!bg-lime-300 shadow-sm"
-      />
-      <Handle
-        type="target"
-        position={Position.Left}
-        id="left"
-        className="!w-3 !h-3 !bg-lime-400 !border-2 !border-zinc-900 transition-transform group-hover:scale-125 hover:!bg-lime-300 shadow-sm"
-      />
+      {/* 4-Way Anchor Ports & Snap Creation Buttons */}
+      {/* TOP */}
+      <div className="absolute -top-3 left-1/2 -translate-x-1/2 flex flex-col items-center">
+        <Handle
+          type="target"
+          position={Position.Top}
+          id="top"
+          className="!w-3 !h-3 !bg-[#9DB2BF] !border-2 !border-white transition-transform group-hover:scale-125 hover:!bg-[#27374D] shadow-xs"
+        />
+        <button
+          onClick={(e) => handleSnapCreate('top', e)}
+          title="위쪽으로 연관 블럭 스냅 생성"
+          className="opacity-0 group-hover:opacity-100 transition-opacity w-4 h-4 rounded-full bg-[#27374D] text-white flex items-center justify-center -mt-6 hover:scale-110 shadow-xs"
+        >
+          <Plus className="w-2.5 h-2.5" />
+        </button>
+      </div>
+
+      {/* RIGHT */}
+      <div className="absolute -right-3 top-1/2 -translate-y-1/2 flex items-center">
+        <Handle
+          type="source"
+          position={Position.Right}
+          id="right"
+          className="!w-3 !h-3 !bg-[#9DB2BF] !border-2 !border-white transition-transform group-hover:scale-125 hover:!bg-[#27374D] shadow-xs"
+        />
+        <button
+          onClick={(e) => handleSnapCreate('right', e)}
+          title="오른쪽으로 연관 블럭 스냅 생성"
+          className="opacity-0 group-hover:opacity-100 transition-opacity w-4 h-4 rounded-full bg-[#27374D] text-white flex items-center justify-center ml-2 hover:scale-110 shadow-xs"
+        >
+          <Plus className="w-2.5 h-2.5" />
+        </button>
+      </div>
+
+      {/* BOTTOM */}
+      <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center">
+        <Handle
+          type="source"
+          position={Position.Bottom}
+          id="bottom"
+          className="!w-3 !h-3 !bg-[#9DB2BF] !border-2 !border-white transition-transform group-hover:scale-125 hover:!bg-[#27374D] shadow-xs"
+        />
+        <button
+          onClick={(e) => handleSnapCreate('bottom', e)}
+          title="아래쪽으로 연관 블럭 스냅 생성"
+          className="opacity-0 group-hover:opacity-100 transition-opacity w-4 h-4 rounded-full bg-[#27374D] text-white flex items-center justify-center mt-2 hover:scale-110 shadow-xs"
+        >
+          <Plus className="w-2.5 h-2.5" />
+        </button>
+      </div>
+
+      {/* LEFT */}
+      <div className="absolute -left-3 top-1/2 -translate-y-1/2 flex items-center">
+        <button
+          onClick={(e) => handleSnapCreate('left', e)}
+          title="왼쪽으로 연관 블럭 스냅 생성"
+          className="opacity-0 group-hover:opacity-100 transition-opacity w-4 h-4 rounded-full bg-[#27374D] text-white flex items-center justify-center mr-2 hover:scale-110 shadow-xs"
+        >
+          <Plus className="w-2.5 h-2.5" />
+        </button>
+        <Handle
+          type="target"
+          position={Position.Left}
+          id="left"
+          className="!w-3 !h-3 !bg-[#9DB2BF] !border-2 !border-white transition-transform group-hover:scale-125 hover:!bg-[#27374D] shadow-xs"
+        />
+      </div>
 
       {/* Header Bar */}
-      <div className="flex items-center justify-between gap-2 mb-2.5 pb-2 border-b border-white/5">
-        <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-[#DDE6ED]">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {getNodeIcon()}
-          <Badge variant={getBadgeVariant()} className="text-[10px] px-1.5 py-0 font-mono uppercase">
+          <span className="text-[10px] font-mono font-medium uppercase text-[#526D82]">
             {nodeData.type || 'memo'}
-          </Badge>
+          </span>
+
+          {/* Symbolic Link Badge */}
+          {nodeData.isSymbolicLink && (
+            <Badge variant="cyan" className="text-[9px] px-1 py-0 gap-0.5">
+              <LinkIcon className="w-2.5 h-2.5" />
+              <span>심볼릭 링크</span>
+            </Badge>
+          )}
         </div>
 
         {/* Action Dropdown Menu */}
@@ -219,47 +399,61 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
-                className="p-1 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors opacity-70 group-hover:opacity-100"
+                className="p-1 rounded-lg hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors"
                 title="옵션 더보기"
               >
                 <MoreHorizontal className="w-3.5 h-3.5" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-40">
-              <DropdownMenuLabel>노드 액션</DropdownMenuLabel>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuLabel>블럭 관리</DropdownMenuLabel>
               <DropdownMenuItem onClick={() => setIsEditingTitle(true)}>
-                <Edit3 className="w-3.5 h-3.5 mr-1 text-zinc-400" />
-                제목 변경
+                <Edit3 className="w-3.5 h-3.5 mr-1" />
+                제목 수정
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleCreateSymbolicLink}>
+                <LinkIcon className="w-3.5 h-3.5 mr-1 text-[#27374D]" />
+                심볼릭 링크 복사
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleDuplicate}>
-                <Copy className="w-3.5 h-3.5 mr-1 text-zinc-400" />
-                노드 복제
+                <Copy className="w-3.5 h-3.5 mr-1" />
+                독립 복제
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleStash}>
-                <Archive className="w-3.5 h-3.5 mr-1 text-lime-400" />
+                <Archive className="w-3.5 h-3.5 mr-1 text-[#526D82]" />
                 창고에 보관
               </DropdownMenuItem>
+
               <DropdownMenuSeparator />
-              <DropdownMenuLabel>타입 변환</DropdownMenuLabel>
+              <DropdownMenuLabel>규격 변경</DropdownMenuLabel>
               <DropdownMenuItem onClick={() => handleChangeType('memo')}>
-                <Lightbulb className="w-3.5 h-3.5 mr-1 text-lime-400" />
-                메모 타입
+                <FileText className="w-3.5 h-3.5 mr-1" />
+                텍스트 메모
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleChangeType('image')}>
+                <ImageIcon className="w-3.5 h-3.5 mr-1" />
+                이미지 블럭
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleChangeType('video')}>
+                <Video className="w-3.5 h-3.5 mr-1" />
+                영상 블럭
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleChangeType('pdf')}>
+                <FileUp className="w-3.5 h-3.5 mr-1" />
+                PDF 문서 블럭
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => handleChangeType('code')}>
-                <Code2 className="w-3.5 h-3.5 mr-1 text-cyan-400" />
-                코드 타입
+                <Code2 className="w-3.5 h-3.5 mr-1" />
+                JS 코드 샌드박스
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleChangeType('preview')}>
-                <Eye className="w-3.5 h-3.5 mr-1 text-purple-400" />
-                프리뷰 타입
-              </DropdownMenuItem>
+
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={handleDelete}
-                className="text-rose-400 focus:bg-rose-500/15 focus:text-rose-300"
+                className="text-rose-600 focus:bg-rose-50 focus:text-rose-700"
               >
-                <Trash2 className="w-3.5 h-3.5 mr-1 text-rose-400" />
-                노드 삭제
+                <Trash2 className="w-3.5 h-3.5 mr-1" />
+                블럭 삭제
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -279,11 +473,11 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 if (e.key === 'Escape') setIsEditingTitle(false);
               }}
               onBlur={saveTitle}
-              className="w-full bg-zinc-950/80 border border-lime-400/50 rounded px-2 py-0.5 text-xs text-white outline-none font-medium"
+              className="w-full bg-[#F8FAFC] border border-[#27374D] rounded px-2 py-0.5 text-xs text-[#27374D] outline-none font-medium"
             />
             <button
               onClick={saveTitle}
-              className="p-1 rounded bg-lime-400/20 text-lime-400 hover:bg-lime-400/30"
+              className="p-1 rounded bg-[#27374D] text-white hover:bg-[#526D82]"
             >
               <Check className="w-3 h-3" />
             </button>
@@ -292,80 +486,185 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           <h4
             onDoubleClick={() => setIsEditingTitle(true)}
             title="더블클릭하여 제목 수정"
-            className="text-white text-xs font-semibold leading-snug break-words cursor-text hover:text-lime-300 transition-colors"
+            className="text-[#27374D] text-xs font-semibold leading-snug break-words cursor-text hover:text-[#526D82] transition-colors"
           >
             {nodeData.title || '새로운 아이디어'}
           </h4>
         )}
       </div>
 
-      {/* Code Type: Interactive JS Sandbox */}
+      {/* Media: Image Block */}
+      {nodeData.type === 'image' && (
+        <div className="mt-2 space-y-1.5">
+          {mediaUrl ? (
+            <div className="rounded-xl overflow-hidden border border-[#DDE6ED] max-h-36 bg-[#F8FAFC]">
+              <img
+                src={mediaUrl}
+                alt={nodeData.title || '이미지'}
+                className="w-full h-full object-cover"
+                onError={() => {
+                  toast.error('이미지를 불러올 수 없습니다. URL을 확인해주세요.');
+                }}
+              />
+            </div>
+          ) : null}
+
+          {isEditingMedia ? (
+            <div className="flex items-center gap-1">
+              <input
+                value={mediaUrl}
+                onChange={(e) => setMediaUrl(e.target.value)}
+                placeholder="이미지 URL 입력..."
+                className="w-full text-[11px] p-1.5 bg-[#F8FAFC] border border-[#DDE6ED] rounded-lg outline-none"
+              />
+              <button
+                onClick={saveMediaUrl}
+                className="p-1 rounded bg-[#27374D] text-white text-[11px]"
+              >
+                저장
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setIsEditingMedia(true)}
+              className="text-[10px] text-[#526D82] hover:text-[#27374D] underline block"
+            >
+              {mediaUrl ? '이미지 URL 변경' : '+ 이미지 URL 등록'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Media: Video Block */}
+      {nodeData.type === 'video' && (
+        <div className="mt-2 space-y-1.5">
+          {getYoutubeEmbedUrl(mediaUrl) ? (
+            <div className="rounded-xl overflow-hidden border border-[#DDE6ED] aspect-video w-full">
+              <iframe
+                src={getYoutubeEmbedUrl(mediaUrl)!}
+                title={nodeData.title || '영상'}
+                className="w-full h-full"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+          ) : (
+            <div className="p-3 bg-[#F8FAFC] rounded-xl border border-[#DDE6ED] text-center">
+              <Video className="w-5 h-5 mx-auto text-[#526D82] mb-1" />
+              <div className="text-[11px] text-[#526D82] break-all">
+                {mediaUrl || '등록된 영상 링크가 없습니다.'}
+              </div>
+            </div>
+          )}
+
+          {isEditingMedia ? (
+            <div className="flex items-center gap-1">
+              <input
+                value={mediaUrl}
+                onChange={(e) => setMediaUrl(e.target.value)}
+                placeholder="유튜브 / 비디오 URL..."
+                className="w-full text-[11px] p-1.5 bg-[#F8FAFC] border border-[#DDE6ED] rounded-lg outline-none"
+              />
+              <button
+                onClick={saveMediaUrl}
+                className="p-1 rounded bg-[#27374D] text-white text-[11px]"
+              >
+                저장
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setIsEditingMedia(true)}
+              className="text-[10px] text-[#526D82] hover:text-[#27374D] underline block"
+            >
+              {mediaUrl ? '영상 링크 수정' : '+ 영상 링크 등록'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Media: PDF / Document Block */}
+      {nodeData.type === 'pdf' && (
+        <div className="mt-2 p-2.5 bg-[#F8FAFC] rounded-xl border border-[#DDE6ED] space-y-1.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <FileUp className="w-4 h-4 text-[#27374D]" />
+              <span className="text-xs font-medium text-[#27374D]">
+                문서 레퍼런스
+              </span>
+            </div>
+            {mediaUrl && (
+              <a
+                href={mediaUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[11px] text-[#526D82] hover:text-[#27374D] flex items-center gap-0.5"
+              >
+                열기 <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
+          <p className="text-[11px] text-[#526D82] line-clamp-2">
+            {content || mediaUrl || 'PDF 또는 문서 링크를 등록하세요.'}
+          </p>
+        </div>
+      )}
+
+      {/* Code Block: Sandbox */}
       {nodeData.type === 'code' && (
         <div className="mt-2 space-y-2">
-          <div className="relative">
-            <textarea
-              value={content}
-              onChange={(e) => saveContent(e.target.value)}
-              placeholder="자바스크립트 코드를 입력하세요..."
-              rows={4}
-              className="w-full p-2 text-[11px] font-mono bg-zinc-950/90 text-cyan-200/90 border border-white/10 rounded-xl outline-none focus:border-cyan-400/50 resize-y transition-colors leading-relaxed selection:bg-cyan-500/30"
-              spellCheck={false}
-            />
-          </div>
+          <textarea
+            value={content}
+            onChange={(e) => saveContent(e.target.value)}
+            placeholder="자바스크립트 코드 입력..."
+            rows={3}
+            className="w-full p-2 text-[11px] font-mono bg-[#F8FAFC] text-[#27374D] border border-[#DDE6ED] rounded-xl outline-none focus:border-[#526D82] resize-y"
+            spellCheck={false}
+          />
 
           <div className="flex items-center justify-between">
             <Button
-              variant="lime"
+              variant="primary"
               size="xs"
               onClick={handleRunCode}
               disabled={isRunning}
-              className="h-6 px-2 text-[11px] font-semibold"
+              className="h-6 px-2 text-[11px]"
             >
               {isRunning ? (
                 <Loader2 className="w-3 h-3 animate-spin mr-1" />
               ) : (
                 <Play className="w-3 h-3 mr-1 fill-current" />
               )}
-              {isRunning ? '실행 중...' : '돌려보기'}
+              {isRunning ? '실행 중' : '돌려보기'}
             </Button>
 
             {runResult && (
               <Badge
-                variant={runResult.success ? 'lime' : 'destructive'}
+                variant={runResult.success ? 'default' : 'destructive'}
                 className="h-5 text-[10px] font-mono"
               >
-                {runResult.success
-                  ? `✓ ${runResult.executionTimeMs}ms`
-                  : '실패'}
+                {runResult.success ? `✓ ${runResult.executionTimeMs}ms` : '실패'}
               </Badge>
             )}
           </div>
 
-          {/* Console / Output logs */}
           {runResult && (
-            <div className="p-2 rounded-xl bg-zinc-950/90 border border-white/5 text-[10px] font-mono max-h-24 overflow-y-auto space-y-1">
-              {runResult.logs.length > 0 && (
-                <div className="text-zinc-400 space-y-0.5">
-                  {runResult.logs.map((log, lIdx) => (
-                    <div key={lIdx} className="break-all">{log}</div>
-                  ))}
-                </div>
-              )}
+            <div className="p-2 rounded-xl bg-[#F8FAFC] border border-[#DDE6ED] text-[10px] font-mono max-h-20 overflow-y-auto space-y-0.5 text-[#526D82]">
               {runResult.output !== undefined && (
-                <div className="text-emerald-400 font-semibold border-t border-white/5 pt-1">
+                <div className="text-[#27374D] font-semibold">
                   =&gt; {JSON.stringify(runResult.output)}
                 </div>
               )}
               {runResult.error && (
-                <div className="text-rose-400 font-semibold">{runResult.error}</div>
+                <div className="text-rose-600">{runResult.error}</div>
               )}
             </div>
           )}
         </div>
       )}
 
-      {/* Memo Type: Editable Markdown Note */}
-      {nodeData.type !== 'code' && nodeData.type !== 'preview' && (
+      {/* Standard Text Note Block */}
+      {(!nodeData.type || nodeData.type === 'memo') && (
         <div className="mt-1">
           {isEditingContent ? (
             <textarea
@@ -374,31 +673,19 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               onChange={(e) => saveContent(e.target.value)}
               onBlur={() => setIsEditingContent(false)}
               rows={3}
-              placeholder="메모 내용을 입력하세요..."
-              className="w-full p-1.5 text-xs text-zinc-200 bg-zinc-950/70 border border-white/10 rounded-lg outline-none focus:border-lime-400/50 resize-y"
+              placeholder="메모 내용 입력..."
+              className="w-full p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-xl outline-none focus:border-[#526D82] resize-y"
             />
           ) : (
             <p
               onClick={() => setIsEditingContent(true)}
-              className="text-zinc-400 text-xs leading-relaxed break-words cursor-text hover:text-zinc-200 transition-colors min-h-[1.5rem]"
+              className="text-[#526D82] text-xs leading-relaxed break-words cursor-text hover:text-[#27374D] transition-colors min-h-[1.5rem]"
             >
               {content || (
-                <span className="text-zinc-600 italic">클릭하여 메모 추가...</span>
+                <span className="text-[#9DB2BF] italic">클릭하여 메모 추가...</span>
               )}
             </p>
           )}
-        </div>
-      )}
-
-      {/* Preview Type: Visual output container */}
-      {nodeData.type === 'preview' && (
-        <div className="mt-2 p-3 rounded-xl bg-purple-950/20 border border-purple-500/20 text-center">
-          <div className="text-xs text-purple-300 font-medium mb-1">
-            프리뷰 캔버스
-          </div>
-          <div className="text-[11px] text-zinc-400">
-            {nodeData.content || '렌더링된 결과물이 여기에 표시됩니다.'}
-          </div>
         </div>
       )}
     </div>

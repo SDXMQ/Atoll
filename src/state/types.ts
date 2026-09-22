@@ -34,7 +34,10 @@ export type NodeType =
   | 'capsule'
   | 'card'
   | 'stack'
-  | 'subcanvas';
+  | 'subcanvas'
+  | 'image'
+  | 'video'
+  | 'pdf';
 
 /**
  * AtollNode represents any interactive node on the canvas.
@@ -51,6 +54,8 @@ export interface AtollNode {
   subcanvasId?: string;
   parentSubcanvasId?: string | null;
   stackId?: string;
+  isSymbolicLink?: boolean;
+  symbolicTargetId?: string;
   metadata?: Record<string, unknown>;
 }
 
