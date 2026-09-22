@@ -17,7 +17,7 @@ import {
 import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { CustomNode } from './CustomNode';
 import { RemovableEdge } from './RemovableEdge';
-import { calculateAABBDockSnap, areRectsDocked, Rect } from '../math/docking';
+import { calculate4WayCenterSnap, areRectsDocked, Rect } from '../math/docking';
 import { PortPosition } from '../state/types';
 
 const nodeTypes = {
@@ -41,18 +41,19 @@ function getNodeRect(node: Node): Rect {
   let domHeight: number | undefined;
 
   if (typeof document !== 'undefined') {
-    const el = document.querySelector(`.react-flow__node[data-id="${node.id}"]`) as HTMLElement | null;
-    if (el) {
-      domWidth = el.offsetWidth;
-      domHeight = el.offsetHeight;
+    const nodeEl = document.querySelector(`.react-flow__node[data-id="${node.id}"]`) as HTMLElement | null;
+    if (nodeEl) {
+      const card = (nodeEl.querySelector('.group') as HTMLElement | null) || nodeEl;
+      domWidth = card.offsetWidth;
+      domHeight = card.offsetHeight;
     }
   }
 
   return {
     x: node.position.x,
     y: node.position.y,
-    width: domWidth || node.measured?.width || (node.style?.width as number) || (node.data?.width as number) || 260,
-    height: domHeight || node.measured?.height || (node.style?.height as number) || (node.data?.height as number) || 140,
+    width: domWidth || node.measured?.width || 260,
+    height: domHeight || node.measured?.height || 90,
   };
 }
 
@@ -142,7 +143,6 @@ export function AtollCanvas() {
         position: { x: n.x, y: n.y },
         data: { ...n },
         type: n.type || 'default',
-        style: { width: n.width, height: n.height },
       }));
 
     // Map AtollEdges to React Flow Edges (Smooth Bezier curves)
@@ -282,7 +282,7 @@ export function AtollCanvas() {
 
         const targetRect = getNodeRect(otherNode);
 
-        const snap = calculateAABBDockSnap(dragRect, targetRect, 36);
+        const snap = calculate4WayCenterSnap(dragRect, targetRect, 42);
         if (snap.isSnapped) {
           let sourcePort: PortPosition = 'left';
           let targetPort: PortPosition = 'right';
