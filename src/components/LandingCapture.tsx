@@ -46,7 +46,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.max(44, textareaRef.current.scrollHeight)}px`;
+      textareaRef.current.style.height = `${Math.max(40, textareaRef.current.scrollHeight)}px`;
     }
   }, [content]);
 
@@ -154,7 +154,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
         </p>
 
         {/* Rounded Input Capsule Box */}
-        <div className="w-full bg-white rounded-2xl sm:rounded-3xl border border-[#DDE6ED] shadow-sm hover:shadow focus-within:shadow-md focus-within:border-[#526D82] transition-all p-2.5 sm:p-3.5 flex flex-col gap-2">
+        <div className="w-full bg-white rounded-2xl sm:rounded-3xl border border-[#DDE6ED] shadow-sm hover:shadow focus-within:shadow-md focus-within:border-[#526D82] transition-all px-3 sm:px-4 py-2 sm:py-2.5 flex flex-col gap-2">
           {/* Attached Media Section */}
           {attachedMedia && (
             <div className="flex items-center gap-2 px-3 py-2 bg-[#F8FAFC] border border-[#DDE6ED] rounded-xl text-xs sm:text-sm">
@@ -197,14 +197,14 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
             </div>
           )}
 
-          {/* Inline Input Row: [+] Button, Auto-expanding Textarea, Send Button */}
-          <div className="flex items-end gap-2 w-full">
+          {/* Inline Input Row: [+] Button, Auto-expanding Textarea, Send Button (Vertical Centered) */}
+          <div className="flex items-center gap-2.5 w-full">
             {/* Left: + Button for Multimedia */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="w-10 h-10 rounded-full shrink-0 border border-[#DDE6ED] hover:border-[#526D82] text-[#526D82] hover:text-[#27374D] hover:bg-[#F8FAFC] flex items-center justify-center transition-all cursor-pointer mb-0.5"
+                  className="w-10 h-10 rounded-full shrink-0 border border-[#DDE6ED] hover:border-[#526D82] text-[#526D82] hover:text-[#27374D] hover:bg-[#F8FAFC] flex items-center justify-center transition-all cursor-pointer"
                   title="멀티미디어 추가"
                 >
                   <Plus className="w-5 h-5" />
@@ -235,7 +235,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/* Center: Auto-expanding Textarea (1-line initial, smoothly expands) */}
+            {/* Center: Auto-expanding Textarea (Vertical Centered with height aligned) */}
             <textarea
               ref={textareaRef}
               value={content}
@@ -247,8 +247,8 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                   : '어떤 생각이든 자유롭게 적어보세요...'
               }
               rows={1}
-              style={{ minHeight: '44px' }}
-              className="flex-1 resize-none py-2 px-2 text-base sm:text-lg text-[#27374D] bg-transparent border-none outline-none leading-relaxed placeholder:text-[#9DB2BF] max-h-48 overflow-y-auto"
+              style={{ minHeight: '40px' }}
+              className="flex-1 resize-none py-2 px-1 text-base sm:text-lg text-[#27374D] bg-transparent border-none outline-none leading-6 placeholder:text-[#9DB2BF] max-h-48 overflow-y-auto block"
             />
 
             {/* Right: Circular Send Button */}
@@ -256,7 +256,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               type="button"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-all shadow-xs mb-0.5 ${
+              className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-all shadow-xs ${
                 canSubmit
                   ? 'bg-[#27374D] text-white hover:bg-[#526D82] cursor-pointer'
                   : 'bg-[#DDE6ED] text-[#9DB2BF] cursor-not-allowed opacity-60'
