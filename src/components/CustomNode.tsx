@@ -527,8 +527,22 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           )}
         </div>
 
-        {/* Action Dropdown Menu */}
-        <div className="flex items-center gap-0.5">
+        {/* Header Actions: Subpage Double-Click Button + Dropdown Menu */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onDoubleClick={handleEnterSubpage}
+            onClick={(e) => {
+              e.stopPropagation();
+              toast.info('더블클릭하면 세부페이지로 이동합니다.', { duration: 1500 });
+            }}
+            title="더블클릭하여 세부페이지 열기"
+            className="flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-[2px] bg-[#DDE6ED]/40 hover:bg-[#27374D] text-[#27374D] hover:text-white border border-[#9DB2BF]/30 transition-all cursor-pointer shadow-2xs group/subbtn active:scale-95"
+          >
+            <FolderOpen className="w-3 h-3 transition-transform group-hover/subbtn:scale-110" />
+            <span>세부페이지</span>
+          </button>
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
