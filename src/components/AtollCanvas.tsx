@@ -37,11 +37,22 @@ const edgeTypes = {
 };
 
 function getNodeRect(node: Node): Rect {
+  let domWidth: number | undefined;
+  let domHeight: number | undefined;
+
+  if (typeof document !== 'undefined') {
+    const el = document.querySelector(`.react-flow__node[data-id="${node.id}"]`) as HTMLElement | null;
+    if (el) {
+      domWidth = el.offsetWidth;
+      domHeight = el.offsetHeight;
+    }
+  }
+
   return {
     x: node.position.x,
     y: node.position.y,
-    width: node.measured?.width || (node.style?.width as number) || (node.data?.width as number) || 260,
-    height: node.measured?.height || (node.style?.height as number) || (node.data?.height as number) || 140,
+    width: domWidth || node.measured?.width || (node.style?.width as number) || (node.data?.width as number) || 260,
+    height: domHeight || node.measured?.height || (node.style?.height as number) || (node.data?.height as number) || 140,
   };
 }
 
@@ -271,7 +282,7 @@ export function AtollCanvas() {
 
         const targetRect = getNodeRect(otherNode);
 
-        const snap = calculateAABBDockSnap(dragRect, targetRect, 54);
+        const snap = calculateAABBDockSnap(dragRect, targetRect, 36);
         if (snap.isSnapped) {
           let sourcePort: PortPosition = 'left';
           let targetPort: PortPosition = 'right';
@@ -431,24 +442,20 @@ export function AtollCanvas() {
           size={1.2}
         />
 
-        {/* ViewportPortal: 100% Reliable Ghost Snap Highlight Box */}
+        {/* ViewportPortal: Subtle, Non-Intrusive Ghost Snap Box */}
         <ViewportPortal>
           {snapPreview && (
             <div
               style={{
                 position: 'absolute',
                 transform: `translate(${snapPreview.x}px, ${snapPreview.y}px)`,
-                width: snapPreview.width,
-                height: snapPreview.height,
+                width: `${snapPreview.width}px`,
+                height: `${snapPreview.height}px`,
                 zIndex: 99999,
                 pointerEvents: 'none',
               }}
-              className="rounded-[3px] border-2 border-dashed border-[#27374D] bg-[#9DB2BF]/45 shadow-lg flex items-center justify-center select-none"
-            >
-              <div className="bg-white/95 border border-[#526D82] text-[#27374D] text-[10px] font-mono font-bold px-2 py-0.5 rounded-[2px] shadow-xs">
-                스냅 위치
-              </div>
-            </div>
+              className="rounded-[3px] border border-dashed border-[#526D82]/40 bg-[#9DB2BF]/15 select-none transition-opacity duration-75"
+            />
           )}
         </ViewportPortal>
 
