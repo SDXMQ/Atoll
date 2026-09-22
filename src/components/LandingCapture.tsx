@@ -46,7 +46,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.max(40, textareaRef.current.scrollHeight)}px`;
+      textareaRef.current.style.height = `${Math.max(28, textareaRef.current.scrollHeight)}px`;
     }
   }, [content]);
 
@@ -154,7 +154,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
         </p>
 
         {/* Rounded Input Capsule Box */}
-        <div className="w-full bg-white rounded-2xl sm:rounded-3xl border border-[#DDE6ED] shadow-sm hover:shadow focus-within:shadow-md focus-within:border-[#526D82] transition-all px-3 sm:px-4 py-2 sm:py-2.5 flex flex-col gap-2">
+        <div className="w-full bg-white rounded-3xl sm:rounded-full border border-[#DDE6ED] shadow-sm hover:shadow focus-within:shadow-md focus-within:border-[#526D82] transition-all px-4 sm:px-6 py-2.5 sm:py-3 flex flex-col gap-2">
           {/* Attached Media Section */}
           {attachedMedia && (
             <div className="flex items-center gap-2 px-3 py-2 bg-[#F8FAFC] border border-[#DDE6ED] rounded-xl text-xs sm:text-sm">
@@ -198,13 +198,13 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
           )}
 
           {/* Inline Input Row: [+] Button, Auto-expanding Textarea, Send Button (Vertical Centered) */}
-          <div className="flex items-center gap-2.5 w-full">
-            {/* Left: + Button for Multimedia */}
+          <div className="flex items-center gap-2.5 sm:gap-3 w-full">
+            {/* Left: + Button for Multimedia (인셋 마진으로 테두리 여백 확보) */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="w-10 h-10 rounded-full shrink-0 border border-[#DDE6ED] hover:border-[#526D82] text-[#526D82] hover:text-[#27374D] hover:bg-[#F8FAFC] flex items-center justify-center transition-all cursor-pointer"
+                  className="w-10 h-10 ml-0.5 sm:ml-1 rounded-full shrink-0 border border-[#DDE6ED] hover:border-[#526D82] text-[#526D82] hover:text-[#27374D] hover:bg-[#F8FAFC] flex items-center justify-center transition-all cursor-pointer"
                   title="멀티미디어 추가"
                 >
                   <Plus className="w-5 h-5" />
@@ -235,7 +235,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/* Center: Auto-expanding Textarea (Vertical Centered with height aligned) */}
+            {/* Center: Auto-expanding Textarea (수직 정렬 텍스트) */}
             <textarea
               ref={textareaRef}
               value={content}
@@ -247,16 +247,16 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                   : '어떤 생각이든 자유롭게 적어보세요...'
               }
               rows={1}
-              style={{ minHeight: '40px' }}
-              className="flex-1 resize-none py-2 px-1 text-base sm:text-lg text-[#27374D] bg-transparent border-none outline-none leading-6 placeholder:text-[#9DB2BF] max-h-48 overflow-y-auto block"
+              style={{ minHeight: '28px' }}
+              className="flex-1 resize-none py-1 px-2 text-base sm:text-lg text-[#27374D] bg-transparent border-none outline-none leading-6 placeholder:text-[#9DB2BF] max-h-48 overflow-y-auto block"
             />
 
-            {/* Right: Circular Send Button */}
+            {/* Right: Circular Send Button (인셋 마진으로 테두리 여백 확보) */}
             <button
               type="button"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-all shadow-xs ${
+              className={`w-10 h-10 mr-0.5 sm:mr-1 rounded-full shrink-0 flex items-center justify-center transition-all shadow-xs ${
                 canSubmit
                   ? 'bg-[#27374D] text-white hover:bg-[#526D82] cursor-pointer'
                   : 'bg-[#DDE6ED] text-[#9DB2BF] cursor-not-allowed opacity-60'
@@ -268,8 +268,8 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
           </div>
         </div>
 
-        {/* Keyboard shortcut guide */}
-        <div className="flex items-center gap-1.5 mt-3.5 text-xs text-[#9DB2BF] font-mono select-none">
+        {/* Keyboard shortcut guide (간격을 살짝 아래로 옮김) */}
+        <div className="flex items-center gap-1.5 mt-6 sm:mt-7 text-xs text-[#9DB2BF] font-mono select-none">
           <Kbd className="px-1.5 py-0.5 text-[11px]">Enter</Kbd>
           <span>새 블럭 생성</span>
           <span className="mx-1">•</span>
