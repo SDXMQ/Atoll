@@ -88,16 +88,16 @@ export function BalloonVault() {
     <Drawer.Root direction="bottom" shouldScaleBackground>
       <Drawer.Trigger asChild>
         <button
-          aria-label="보관함 열기"
-          title="보관함 (Vault)"
-          className="fixed bottom-6 right-6 z-[400] px-3.5 h-11 bg-white hover:bg-[#DDE6ED]/60 rounded-full shadow-md border border-[#DDE6ED] flex items-center gap-2 transition-all duration-150 active:scale-95 text-[#27374D] group select-none hover:border-[#9DB2BF]"
+          aria-label="보관함"
+          title="보관함"
+          className="fixed bottom-6 right-6 z-[400] px-3 h-9 bg-white hover:bg-[#DDE6ED]/60 rounded-md shadow-xs border border-[#DDE6ED] flex items-center gap-1.5 transition-all duration-150 active:scale-95 text-[#27374D] group select-none hover:border-[#9DB2BF]"
         >
-          <div className="w-6 h-6 rounded-full bg-[#DDE6ED] flex items-center justify-center text-[#27374D]">
-            <Package2 className="w-3.5 h-3.5" />
+          <div className="w-5 h-5 rounded bg-[#DDE6ED] flex items-center justify-center text-[#27374D]">
+            <Package2 className="w-3 h-3" />
           </div>
-          <span className="text-xs font-semibold tracking-wide">✦ 창고</span>
+          <span className="text-xs font-medium">보관함</span>
           {vaultList.length > 0 && (
-            <Badge variant="lime" className="h-5 px-1.5 font-mono text-[10px]">
+            <Badge variant="lime" className="h-4 px-1 font-mono text-[9px] rounded">
               {vaultList.length}
             </Badge>
           )}
@@ -106,37 +106,32 @@ export function BalloonVault() {
 
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 bg-[#27374D]/30 backdrop-blur-xs z-[500]" />
-        <Drawer.Content className="bg-white flex flex-col rounded-t-[28px] h-[65vh] max-h-[700px] fixed bottom-0 left-0 right-0 z-[510] outline-none border-t border-[#DDE6ED] shadow-2xl">
+        <Drawer.Content className="bg-white flex flex-col rounded-t-xl h-[60vh] max-h-[600px] fixed bottom-0 left-0 right-0 z-[510] outline-none border-t border-[#DDE6ED] shadow-xl">
           {/* Grab Handle */}
-          <div className="mx-auto w-12 h-1.5 flex-shrink-0 rounded-full bg-[#DDE6ED] my-3" />
+          <div className="mx-auto w-10 h-1 rounded bg-[#DDE6ED] my-2.5" />
 
           <div className="px-6 pb-6 flex-1 flex flex-col max-w-4xl mx-auto w-full overflow-hidden">
-            {/* Header Title & Metrics */}
-            <div className="flex items-center justify-between gap-4 mb-4">
-              <div>
-                <Drawer.Title className="font-bold text-lg text-[#27374D] flex items-center gap-2">
-                  <Archive className="w-5 h-5 text-[#27374D]" />
-                  아이디어 보관함 (Vault)
-                </Drawer.Title>
-                <Drawer.Description className="text-xs text-[#526D82]">
-                  임시 보관해 둔 블럭들을 검색하고 원하는 위치로 복원하세요.
-                </Drawer.Description>
-              </div>
+            {/* Header Title */}
+            <div className="flex items-center justify-between gap-4 mb-3">
+              <Drawer.Title className="font-semibold text-sm text-[#27374D] flex items-center gap-1.5">
+                <Archive className="w-4 h-4 text-[#27374D]" />
+                보관함
+              </Drawer.Title>
 
-              <Badge variant="outline" className="text-xs px-2.5 py-1">
-                총 {vaultList.length}개 보관됨
+              <Badge variant="outline" className="text-[11px] px-2 py-0.5 rounded">
+                {vaultList.length}개
               </Badge>
             </div>
 
             {/* Controls Bar: Search & Filter Tabs */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-4">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-3">
               <div className="relative flex-1 max-w-sm">
-                <Search className="w-4 h-4 text-[#9DB2BF] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-[#9DB2BF] absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <Input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="보관된 블럭 검색..."
-                  className="pl-9 h-9 text-xs bg-[#F8FAFC] border-[#DDE6ED]"
+                  placeholder="검색..."
+                  className="pl-8 h-8 text-xs bg-[#F8FAFC] border-[#DDE6ED] rounded"
                 />
               </div>
 
@@ -172,41 +167,38 @@ export function BalloonVault() {
                   {filteredNodes.map((node) => (
                     <div
                       key={node.id}
-                      className="p-3.5 bg-[#F8FAFC] hover:bg-white rounded-2xl border border-[#DDE6ED] hover:border-[#9DB2BF] transition-all duration-150 flex flex-col justify-between shadow-2xs hover:shadow-xs"
+                      className="p-3 bg-[#F8FAFC] hover:bg-white rounded-md border border-[#DDE6ED] hover:border-[#9DB2BF] transition-all duration-150 flex flex-col justify-between shadow-2xs hover:shadow-xs"
                     >
                       <div>
-                        <div className="flex items-center justify-between gap-1.5 mb-2">
-                          <div className="flex items-center gap-1.5">
+                        <div className="flex items-center justify-between gap-1 mb-1.5">
+                          <div className="flex items-center gap-1">
                             {getNodeIcon(node.type)}
                             <span className="text-[10px] font-mono uppercase text-[#526D82]">
                               {node.type || 'memo'}
                             </span>
                           </div>
-                          <span className="text-[10px] text-[#9DB2BF] font-mono">
-                            #{node.id.slice(-4)}
-                          </span>
                         </div>
 
                         <h5 className="text-xs font-semibold text-[#27374D] mb-1 line-clamp-1">
-                          {node.title || '제목 없는 블럭'}
+                          {node.title || '새 블럭'}
                         </h5>
 
                         {node.content && (
-                          <p className="text-[11px] text-[#526D82] line-clamp-2 leading-relaxed mb-3">
+                          <p className="text-[11px] text-[#526D82] line-clamp-2 leading-relaxed mb-2">
                             {node.content}
                           </p>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-[#DDE6ED] mt-2">
+                      <div className="flex items-center justify-between pt-1.5 border-t border-[#DDE6ED] mt-1">
                         <Button
                           variant="primary"
                           size="xs"
                           onClick={() => handleRestore(node)}
-                          className="h-6 px-2 text-[11px]"
+                          className="h-6 px-2 text-[10px] rounded"
                         >
                           <RotateCcw className="w-3 h-3 mr-1" />
-                          캔버스 복원
+                          복원
                         </Button>
 
                         <Button

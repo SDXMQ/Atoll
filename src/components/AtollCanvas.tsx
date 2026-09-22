@@ -13,6 +13,7 @@ import {
 } from '@xyflow/react';
 import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { CustomNode } from './CustomNode';
+import { calculateAABBDockSnap, Rect } from '../math/docking';
 
 const nodeTypes = {
   default: CustomNode,
@@ -47,8 +48,8 @@ export function AtollCanvas() {
         y: centerY - 140,
         width: 250,
         height: 140,
-        title: '✦ 스쳐가는 생각의 시작',
-        content: '각 블럭의 상하좌우 (+) 버튼을 누르면 연관된 생각이 스냅 연결됩니다.\n멀리 있는 블럭은 점을 드래그해 연결하세요.',
+        title: '생각의 시작',
+        content: '블럭을 서로 가까이 드래그하면 자석처럼 스냅 결합됩니다.',
       });
 
       // 2. Image Media Reference Block
@@ -59,7 +60,7 @@ export function AtollCanvas() {
         y: centerY - 160,
         width: 280,
         height: 220,
-        title: '🖼️ 바다와 수평선 레퍼런스',
+        title: '바다 풍경',
         content: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&q=80',
         metadata: {
           mediaType: 'image',
@@ -75,8 +76,8 @@ export function AtollCanvas() {
         y: centerY - 120,
         width: 240,
         height: 120,
-        title: '💡 연결된 고찰',
-        content: '여러 형식(글, 이미지, 영상, PDF)의 생각이 하나의 맥락으로 이어집니다.',
+        title: '연결된 생각',
+        content: '여러 형태의 생각이 하나의 흐름으로 연결됩니다.',
       });
 
       // Connecting edges
@@ -134,6 +135,79 @@ export function AtollCanvas() {
     setEdges(flowEdges);
   }, [store, setNodes, setEdges]);
 
+  // AABB Magnet Docking Snap on Node Drag
+  const onNodeDrag = useCallback(
+    (_: any, draggedNode: Node) => {
+      const dragRect: Rect = {
+        x: draggedNode.position.x,
+        y: draggedNode.position.y,
+        width: (draggedNode.style?.width as number) || (draggedNode.data?.width as number) || 260,
+        height: (draggedNode.style?.height as number) || (draggedNode.data?.height as number) || 140,
+      };
+
+      for (const otherNode of nodes) {
+        if (otherNode.id === draggedNode.id) continue;
+        const targetRect: Rect = {
+          x: otherNode.position.x,
+          y: otherNode.position.y,
+          width: (otherNode.style?.width as number) || (otherNode.data?.width as number) || 260,
+          height: (otherNode.style?.height as number) || (otherNode.data?.height as number) || 140,
+        };
+
+        const snap = calculateAABBDockSnap(dragRect, targetRect, 28);
+        if (snap.isSnapped) {
+          draggedNode.position.x = snap.snappedX;
+          draggedNode.position.y = snap.snappedY;
+          break;
+        }
+      }
+    },
+    [nodes]
+  );
+
+  // Finalize AABB Magnet Docking Snap on Node Drag Stop
+  const onNodeDragStop = useCallback(
+    (_: any, draggedNode: Node) => {
+      const dragRect: Rect = {
+        x: draggedNode.position.x,
+        y: draggedNode.position.y,
+        width: (draggedNode.style?.width as number) || (draggedNode.data?.width as number) || 260,
+        height: (draggedNode.style?.height as number) || (draggedNode.data?.height as number) || 140,
+      };
+
+      let finalX = draggedNode.position.x;
+      let finalY = draggedNode.position.y;
+
+      for (const otherNode of nodes) {
+        if (otherNode.id === draggedNode.id) continue;
+        const targetRect: Rect = {
+          x: otherNode.position.x,
+          y: otherNode.position.y,
+          width: (otherNode.style?.width as number) || (otherNode.data?.width as number) || 260,
+          height: (otherNode.style?.height as number) || (otherNode.data?.height as number) || 140,
+        };
+
+        const snap = calculateAABBDockSnap(dragRect, targetRect, 28);
+        if (snap.isSnapped) {
+          finalX = snap.snappedX;
+          finalY = snap.snappedY;
+          break;
+        }
+      }
+
+      // Persist to store
+      const existing = store.nodes[draggedNode.id];
+      if (existing) {
+        storeInstance.addNode({
+          ...existing,
+          x: finalX,
+          y: finalY,
+        });
+      }
+    },
+    [nodes, store.nodes, storeInstance]
+  );
+
   const onConnect = useCallback(
     (connection: Connection) => {
       // Add edge to AtollStore
@@ -156,9 +230,13 @@ export function AtollCanvas() {
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        onNodeDrag={onNodeDrag}
+        onNodeDragStop={onNodeDragStop}
         onConnect={onConnect}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        snapToGrid={true}
+        snapGrid={[12, 12]}
         fitView
       >
         <Background
@@ -168,10 +246,10 @@ export function AtollCanvas() {
           size={1.2}
         />
         <Controls
-          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-2xl !shadow-md overflow-hidden [&>button]:!bg-transparent [&>button]:!border-b [&>button]:!border-[#DDE6ED] [&>button]:!text-[#526D82] hover:[&>button]:!text-[#27374D] hover:[&>button]:!bg-[#DDE6ED]/50 [&>button_svg]:!fill-current !bottom-6 !left-6"
+          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-lg !shadow-2xs overflow-hidden [&>button]:!bg-transparent [&>button]:!border-b [&>button]:!border-[#DDE6ED] [&>button]:!text-[#526D82] hover:[&>button]:!text-[#27374D] hover:[&>button]:!bg-[#DDE6ED]/40 [&>button_svg]:!fill-current !bottom-6 !left-6"
         />
         <MiniMap
-          nodeStrokeWidth={3}
+          nodeStrokeWidth={2}
           nodeColor={(n: any) => {
             if (n.data?.type === 'image') return '#526D82';
             if (n.data?.type === 'video') return '#27374D';
@@ -179,7 +257,7 @@ export function AtollCanvas() {
             return '#27374D';
           }}
           maskColor="rgba(248, 250, 252, 0.75)"
-          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-2xl !shadow-md overflow-hidden !bottom-6"
+          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-lg !shadow-2xs overflow-hidden !bottom-6"
         />
       </ReactFlow>
     </div>

@@ -31,7 +31,6 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const activeNodesCount = Object.keys(store.nodes || {}).length;
-  const activeEdgesCount = Object.keys(store.edges || {}).length;
 
   // Breadcrumb hierarchy calculation
   const currentSubId = store.currentSubcanvasId;
@@ -124,32 +123,27 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
 
   return (
     <TooltipProvider delayDuration={200}>
-      <header className="fixed top-3 left-3 right-3 z-40 h-12 px-3 rounded-2xl bg-white/95 border border-[#DDE6ED] shadow-sm backdrop-blur-md flex items-center justify-between select-none">
+      <header className="fixed top-3 left-3 right-3 z-40 h-11 px-3 rounded-lg bg-white/95 border border-[#DDE6ED] shadow-2xs backdrop-blur-md flex items-center justify-between select-none">
         {/* Brand & Breadcrumbs */}
         <div className="flex items-center gap-3">
           <div
             onClick={onOpenLanding}
-            className="flex items-center gap-2 pr-2.5 border-r border-[#DDE6ED] cursor-pointer hover:opacity-80 transition-opacity"
-            title="첫 페이지(생각 포착)로 돌아가기"
+            className="flex items-center gap-1.5 pr-2.5 border-r border-[#DDE6ED] cursor-pointer hover:opacity-80 transition-opacity"
+            title="첫 화면"
           >
-            <div className="w-7 h-7 rounded-xl bg-[#27374D] flex items-center justify-center shadow-xs">
-              <Sparkles className="w-4 h-4 text-white stroke-[2.2]" />
+            <div className="w-6 h-6 rounded bg-[#27374D] flex items-center justify-center text-white">
+              <Sparkles className="w-3.5 h-3.5" />
             </div>
-            <div className="flex flex-col">
-              <span className="text-xs font-bold tracking-wider text-[#27374D] font-mono leading-tight">
-                ATOLL
-              </span>
-              <span className="text-[9px] text-[#526D82] font-mono">
-                IDEA SPACE
-              </span>
-            </div>
+            <span className="text-xs font-bold tracking-wider text-[#27374D] font-mono">
+              ATOLL
+            </span>
           </div>
 
           {/* Breadcrumb Hierarchy */}
           <div className="flex items-center gap-1 text-xs text-[#526D82]">
             <button
               onClick={() => handleNavigateToBreadcrumb(null)}
-              className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors ${
+              className={`flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors ${
                 currentSubId === null ? 'font-semibold text-[#27374D]' : ''
               }`}
             >
@@ -162,7 +156,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
                 <ChevronRight className="w-3 h-3 text-[#9DB2BF]" />
                 <button
                   onClick={() => handleNavigateToBreadcrumb(crumb.id)}
-                  className={`px-1.5 py-0.5 rounded-md hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors ${
+                  className={`px-1.5 py-0.5 rounded hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors ${
                     currentSubId === crumb.id ? 'font-semibold text-[#27374D]' : ''
                   }`}
                 >
@@ -175,56 +169,50 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
               <TooltipTrigger asChild>
                 <button
                   onClick={handleCreateSubpage}
-                  className="p-1 rounded-md text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60 ml-0.5"
+                  className="p-1 rounded text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60 ml-0.5"
                 >
                   <FolderPlus className="w-3.5 h-3.5" />
                 </button>
               </TooltipTrigger>
-              <TooltipContent>새 하위 페이지 생성</TooltipContent>
+              <TooltipContent>새 하위 페이지</TooltipContent>
             </Tooltip>
           </div>
 
           {/* Metric Badges */}
           <div className="hidden lg:flex items-center gap-1.5 ml-1">
-            <Badge variant="default" className="h-5 px-1.5 font-mono text-[10px]">
+            <Badge variant="default" className="h-5 px-1.5 font-mono text-[10px] rounded">
               {activeNodesCount} 블럭
             </Badge>
-            {activeEdgesCount > 0 && (
-              <Badge variant="outline" className="h-5 px-1.5 font-mono text-[10px]">
-                {activeEdgesCount} 연결선
-              </Badge>
-            )}
           </div>
         </div>
 
         {/* Toolkit & Quick Actions */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           {/* Landing Capture Button */}
           <Button
             variant="default"
             size="sm"
             onClick={onOpenLanding}
-            className="h-7 px-2.5 text-xs text-[#27374D] font-medium"
+            className="h-7 px-2 text-xs text-[#27374D] font-medium rounded"
           >
             <PlusCircle className="w-3.5 h-3.5 mr-1 text-[#526D82]" />
-            <span className="hidden sm:inline">생각 포착</span>
+            <span>생각</span>
           </Button>
 
           {/* Quick Node Creation Buttons */}
-          <div className="flex items-center gap-0.5 bg-[#DDE6ED]/50 p-0.5 rounded-xl border border-[#DDE6ED]">
+          <div className="flex items-center gap-0.5 bg-[#DDE6ED]/40 p-0.5 rounded border border-[#DDE6ED]">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => handleAddNode('memo')}
-                  className="h-7 px-2 text-xs text-[#27374D]"
+                  className="h-6 px-1.5 text-xs text-[#27374D] rounded"
                 >
-                  <Lightbulb className="w-3.5 h-3.5 sm:mr-1 text-[#526D82]" />
-                  <span className="hidden md:inline">메모</span>
+                  <Lightbulb className="w-3.5 h-3.5 text-[#526D82]" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>새 메모 블럭 추가</TooltipContent>
+              <TooltipContent>메모</TooltipContent>
             </Tooltip>
 
             <Tooltip>
@@ -233,13 +221,12 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
                   variant="ghost"
                   size="sm"
                   onClick={() => handleAddNode('code')}
-                  className="h-7 px-2 text-xs text-[#27374D]"
+                  className="h-6 px-1.5 text-xs text-[#27374D] rounded"
                 >
-                  <Code2 className="w-3.5 h-3.5 sm:mr-1 text-[#526D82]" />
-                  <span className="hidden md:inline">코드</span>
+                  <Code2 className="w-3.5 h-3.5 text-[#526D82]" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>JS 샌드박스 실행 블럭 추가</TooltipContent>
+              <TooltipContent>코드</TooltipContent>
             </Tooltip>
 
             <Tooltip>
@@ -248,13 +235,12 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
                   variant="ghost"
                   size="sm"
                   onClick={() => handleAddNode('preview')}
-                  className="h-7 px-2 text-xs text-[#27374D]"
+                  className="h-6 px-1.5 text-xs text-[#27374D] rounded"
                 >
-                  <Eye className="w-3.5 h-3.5 sm:mr-1 text-[#526D82]" />
-                  <span className="hidden md:inline">프리뷰</span>
+                  <Eye className="w-3.5 h-3.5 text-[#526D82]" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>결과 프리뷰 블럭 추가</TooltipContent>
+              <TooltipContent>프리뷰</TooltipContent>
             </Tooltip>
           </div>
 
