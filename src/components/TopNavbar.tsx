@@ -5,7 +5,6 @@ import {
   Code2,
   Eye,
   HelpCircle,
-  RotateCcw,
   PlusCircle,
   FolderPlus,
   ChevronRight,
@@ -106,20 +105,6 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
     toast.success(`${defaultTitle} 블럭이 생성되었습니다.`);
   };
 
-  const handleClearAll = () => {
-    if (activeNodesCount === 0) {
-      toast.info('캔버스가 이미 비어 있습니다.');
-      return;
-    }
-
-    if (window.confirm('캔버스의 모든 블럭과 연결선을 비우시겠습니까?')) {
-      const nodeIds = Object.keys(store.nodes);
-      for (const id of nodeIds) {
-        storeInstance.removeNode(id);
-      }
-      toast.success('캔버스가 초기화되었습니다.');
-    }
-  };
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -140,25 +125,27 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
           </div>
 
           {/* Breadcrumb Hierarchy */}
-          <div className="hidden sm:flex items-center gap-1 text-xs text-[#526D82] overflow-x-auto max-w-[40vw] scrollbar-hide">
+          <div className="flex items-center gap-1 text-xs text-[#526D82] overflow-x-auto max-w-[42vw] sm:max-w-[40vw] scrollbar-hide whitespace-nowrap shrink">
             <button
               onClick={() => handleNavigateToBreadcrumb(null)}
-              className={`flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors ${
+              className={`flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors shrink-0 ${
                 currentSubId === null ? 'font-semibold text-[#27374D]' : ''
               }`}
+              title="메인 캔버스"
             >
-              <Home className="w-3.5 h-3.5" />
-              <span>메인</span>
+              <Home className="w-3.5 h-3.5 shrink-0" />
+              <span className={currentSubId !== null ? 'hidden sm:inline' : ''}>메인</span>
             </button>
 
             {breadcrumbs.map((crumb) => (
-              <div key={crumb.id} className="flex items-center gap-1">
-                <ChevronRight className="w-3 h-3 text-[#9DB2BF]" />
+              <div key={crumb.id} className="flex items-center gap-1 shrink-0">
+                <ChevronRight className="w-3 h-3 text-[#9DB2BF] shrink-0" />
                 <button
                   onClick={() => handleNavigateToBreadcrumb(crumb.id)}
-                  className={`px-1.5 py-0.5 rounded-[2px] hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors ${
-                    currentSubId === crumb.id ? 'font-semibold text-[#27374D]' : ''
+                  className={`px-1.5 py-0.5 rounded-[2px] hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors max-w-[100px] sm:max-w-[150px] truncate ${
+                    currentSubId === crumb.id ? 'font-semibold text-[#27374D] bg-[#DDE6ED]/50' : ''
                   }`}
+                  title={crumb.name}
                 >
                   {crumb.name}
                 </button>
@@ -169,7 +156,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
               <TooltipTrigger asChild>
                 <button
                   onClick={handleCreateSubpage}
-                  className="p-1 rounded-[2px] text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60 ml-0.5"
+                  className="p-1 rounded-[2px] text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60 ml-0.5 shrink-0"
                 >
                   <FolderPlus className="w-3.5 h-3.5" />
                 </button>
@@ -261,22 +248,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
             </Tooltip>
           )}
 
-          <Separator orientation="vertical" className="h-5 mx-0.5" />
-
-          {/* Clear Canvas */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={handleClearAll}
-                className="text-[#526D82] hover:text-rose-600 hover:bg-rose-50"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>캔버스 비우기</TooltipContent>
-          </Tooltip>
+          <Separator orientation="vertical" className="hidden sm:block h-5 mx-0.5" />
 
           {/* Shortcuts Guide Button */}
           <Tooltip>
