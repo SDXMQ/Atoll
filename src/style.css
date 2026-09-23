@@ -17,7 +17,7 @@
 
 html, body, #root {
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background-color: var(--bg-obsidian);
   color: var(--text-primary);
@@ -600,7 +600,7 @@ html, body, #root {
   position: fixed;
   bottom: 24px;
   right: 24px;
-  width: 360px;
+  width: min(360px, calc(100vw - 48px));
   max-height: 480px;
   background: var(--glass-bg-gradient);
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
@@ -851,8 +851,7 @@ html, body, #root {
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 580px;
-  max-width: 92vw;
+  width: min(580px, 92vw);
   height: 56px;
   padding: 0 18px;
   border-radius: var(--radius-pill, 9999px);
@@ -1268,7 +1267,7 @@ html, body, #root {
    R-M4C: SubcanvasPortal Capsule Styles
    -------------------------------------------------------------------------- */
 .subcanvas-portal-capsule {
-  width: 220px;
+  width: min(220px, 80vw);
   height: 48px;
   border-radius: var(--radius-pill, 9999px) !important;
   border: 1px solid rgba(56, 189, 248, 0.38) !important;
@@ -1368,3 +1367,17 @@ html, body, #root {
   transform: translateY(-1px);
 }
 
+ 
+ / *    % %  M o b i l e   R e s p o n s i v e    % %  * /  
+ @ m e d i a   ( m a x - w i d t h :   6 4 0 p x )   {  
+     . b r e a d c r u m b - c o n t a i n e r   {   t o p :   5 6 p x   ! i m p o r t a n t ;   l e f t :   1 2 p x   ! i m p o r t a n t ;   r i g h t :   1 2 p x   ! i m p o r t a n t ;   f o n t - s i z e :   1 1 p x   ! i m p o r t a n t ;   m a x - w i d t h :   c a l c ( 1 0 0 v w   -   2 4 p x )   ! i m p o r t a n t ;   o v e r f l o w - x :   a u t o   ! i m p o r t a n t ;   h e i g h t :   3 6 p x   ! i m p o r t a n t ;   }  
+     . v a u l t - f l o a t i n g - b t n   {   b o t t o m :   1 6 p x   ! i m p o r t a n t ;   r i g h t :   1 6 p x   ! i m p o r t a n t ;   }  
+     . q u i c k - c a p t u r e - c o n t a i n e r . s t a t e - c e n t e r   {   t o p :   3 0 %   ! i m p o r t a n t ;   }  
+ }  
+  
+ / *    % %  T o u c h   d e v i c e :   h o v e r   )¼´Å   % %  * /  
+ @ m e d i a   ( h o v e r :   n o n e )   {  
+     . c a n v a s - p o r t   {   w i d t h :   1 6 p x   ! i m p o r t a n t ;   h e i g h t :   1 6 p x   ! i m p o r t a n t ;   }  
+     . s y m b o l i c - l i n k - b a d g e : h o v e r   . s y m b o l i c - l i n k - t o o l t i p   {   d i s p l a y :   n o n e   ! i m p o r t a n t ;   }  
+ }  
+ 
