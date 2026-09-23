@@ -540,57 +540,54 @@ export function AtollCanvas() {
           className="!bg-white/95 !border !border-[#DDE6ED] !rounded-[3px] !shadow-2xs overflow-hidden [&>button]:!bg-transparent [&>button]:!border-b [&>button]:!border-[#DDE6ED] [&>button]:!text-[#526D82] hover:[&>button]:!text-[#27374D] hover:[&>button]:!bg-[#DDE6ED]/40 [&>button_svg]:!fill-current !bottom-6 !left-4 sm:!left-6"
         />
 
-        {/* Viewport Nav Group: MiniMap Toggle & Window (Controls 바로 위) */}
-        <div className="absolute bottom-[140px] left-4 sm:left-6 z-40 flex flex-col items-start gap-1.5 pointer-events-none">
-          {/* MiniMap Window with Header and Close button */}
-          {isMiniMapOpen && (
-            <div className="pointer-events-auto flex flex-col bg-white/95 backdrop-blur-md border border-[#DDE6ED] rounded-[4px] shadow-lg overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-150 mb-1">
-              <div className="flex items-center justify-between px-2.5 py-1.5 bg-[#F8FAFC] border-b border-[#DDE6ED] text-[11px] font-medium text-[#526D82] select-none">
-                <span className="flex items-center gap-1 font-mono text-[#27374D]">
-                  <MapIcon className="w-3.5 h-3.5 text-[#526D82]" />
-                  미니맵
-                </span>
-                <button
-                  onClick={() => setIsMiniMapOpen(false)}
-                  className="p-0.5 rounded hover:bg-[#DDE6ED]/60 text-[#9DB2BF] hover:text-[#27374D] transition-colors"
-                  title="미니맵 닫기"
-                  aria-label="미니맵 닫기"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="p-1">
-                <MiniMap
-                  nodeStrokeWidth={2}
-                  nodeColor={(n: any) => {
-                    if (n.data?.type === 'image') return '#526D82';
-                    if (n.data?.type === 'video') return '#27374D';
-                    if (n.data?.type === 'pdf') return '#9DB2BF';
-                    return '#27374D';
-                  }}
-                  maskColor="rgba(248, 250, 252, 0.75)"
-                  className="!relative !inset-auto !m-0 !border !border-[#DDE6ED] !rounded-[2px] !bg-white/80"
-                  style={{ width: 180, height: 110 }}
-                />
-              </div>
+        {/* MiniMap Window (보관함 위쪽 우측 정렬) */}
+        {isMiniMapOpen && (
+          <div className="fixed bottom-16 sm:bottom-20 right-6 z-[410] flex flex-col bg-white/95 backdrop-blur-md border border-[#DDE6ED] rounded-[4px] shadow-xl overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-150 pointer-events-auto">
+            <div className="flex items-center justify-between px-2.5 py-1.5 bg-[#F8FAFC] border-b border-[#DDE6ED] text-[11px] font-medium text-[#526D82] select-none">
+              <span className="flex items-center gap-1 font-mono text-[#27374D]">
+                <MapIcon className="w-3.5 h-3.5 text-[#526D82]" />
+                미니맵
+              </span>
+              <button
+                onClick={() => setIsMiniMapOpen(false)}
+                className="p-0.5 rounded hover:bg-[#DDE6ED]/60 text-[#9DB2BF] hover:text-[#27374D] transition-colors"
+                title="미니맵 닫기"
+                aria-label="미니맵 닫기"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
-          )}
 
-          {/* MiniMap Toggle Button */}
-          <button
-            onClick={() => setIsMiniMapOpen(!isMiniMapOpen)}
-            className={`pointer-events-auto flex items-center justify-center w-[26px] h-[26px] rounded-[3px] border shadow-2xs transition-all ${
-              isMiniMapOpen
-                ? 'bg-[#27374D] border-[#27374D] text-white shadow-xs'
-                : 'bg-white/95 border-[#DDE6ED] text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/40'
-            }`}
-            title={isMiniMapOpen ? '미니맵 닫기' : '미니맵 열기'}
-            aria-label="미니맵 토글"
-          >
-            <MapIcon className="w-3.5 h-3.5" />
-          </button>
-        </div>
+            <div className="p-1">
+              <MiniMap
+                nodeStrokeWidth={2}
+                nodeColor={(n: any) => {
+                  if (n.data?.type === 'image') return '#526D82';
+                  if (n.data?.type === 'video') return '#27374D';
+                  if (n.data?.type === 'pdf') return '#9DB2BF';
+                  return '#27374D';
+                }}
+                maskColor="rgba(248, 250, 252, 0.75)"
+                className="!relative !inset-auto !m-0 !border !border-[#DDE6ED] !rounded-[2px] !bg-white/80"
+                style={{ width: 190, height: 115 }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* MiniMap Toggle Button (보관함 바로 왼쪽) */}
+        <button
+          onClick={() => setIsMiniMapOpen(!isMiniMapOpen)}
+          className={`fixed bottom-6 right-[128px] sm:right-[136px] z-[400] flex items-center justify-center w-9 h-9 rounded-[3px] border shadow-xs transition-all pointer-events-auto ${
+            isMiniMapOpen
+              ? 'bg-[#27374D] border-[#27374D] text-white shadow-sm'
+              : 'bg-white hover:bg-[#DDE6ED]/60 border-[#DDE6ED] text-[#526D82] hover:text-[#27374D] hover:border-[#9DB2BF]'
+          }`}
+          title={isMiniMapOpen ? '미니맵 닫기' : '미니맵 열기'}
+          aria-label="미니맵 토글"
+        >
+          <MapIcon className="w-4 h-4" />
+        </button>
       </ReactFlow>
     </div>
   );
