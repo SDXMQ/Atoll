@@ -575,17 +575,15 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   return (
     <div
       ref={cardRef}
-      onMouseDown={(e) => {
+      onPointerDown={(e) => {
         mouseStartPos.current = { x: e.clientX, y: e.clientY };
         hasMovedDuringClick.current = false;
       }}
-      onMouseMove={(e) => {
+      onPointerMove={(e) => {
         if (mouseStartPos.current) {
-          const dist = Math.hypot(
-            e.clientX - mouseStartPos.current.x,
-            e.clientY - mouseStartPos.current.y
-          );
-          if (dist > 5) {
+          const dx = Math.abs(e.clientX - mouseStartPos.current.x);
+          const dy = Math.abs(e.clientY - mouseStartPos.current.y);
+          if (dx > 5 || dy > 5) {
             hasMovedDuringClick.current = true;
           }
         }
@@ -609,10 +607,12 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         type="source"
         position={Position.Top}
         id="top"
-        onMouseDown={handleAnchorPointerDown}
+        onPointerDown={handleAnchorPointerDown}
         onClick={(e) => handleAnchorClick('top', e)}
         title="클릭: 상단 스냅 | 드래그: 노드 연결"
-        className="!w-3.5 !h-3.5 !top-0 !left-1/2 !-translate-x-1/2 !-translate-y-1/2 !transform !rounded-full !bg-[#27374D] hover:!bg-[#526D82] !border-2 !border-white shadow-md hover:shadow-lg opacity-0 group-hover:opacity-100 hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30"
+        className={`!w-3.5 !h-3.5 !top-0 !left-1/2 !-translate-x-1/2 !-translate-y-1/2 !transform !rounded-full !bg-[#27374D] hover:!bg-[#526D82] !border-2 !border-white shadow-md hover:shadow-lg ${
+          selected ? '!opacity-100' : 'opacity-0 group-hover:opacity-100'
+        } hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30`}
       />
 
       {/* RIGHT */}
@@ -626,10 +626,12 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         type="source"
         position={Position.Right}
         id="right"
-        onMouseDown={handleAnchorPointerDown}
+        onPointerDown={handleAnchorPointerDown}
         onClick={(e) => handleAnchorClick('right', e)}
         title="클릭: 우측 스냅 | 드래그: 노드 연결"
-        className="!w-3.5 !h-3.5 !top-1/2 !right-0 !left-auto !translate-x-1/2 !-translate-y-1/2 !transform !rounded-full !bg-[#27374D] hover:!bg-[#526D82] !border-2 !border-white shadow-md hover:shadow-lg opacity-0 group-hover:opacity-100 hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30"
+        className={`!w-3.5 !h-3.5 !top-1/2 !right-0 !left-auto !translate-x-1/2 !-translate-y-1/2 !transform !rounded-full !bg-[#27374D] hover:!bg-[#526D82] !border-2 !border-white shadow-md hover:shadow-lg ${
+          selected ? '!opacity-100' : 'opacity-0 group-hover:opacity-100'
+        } hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30`}
       />
 
       {/* BOTTOM */}
@@ -643,10 +645,12 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         type="source"
         position={Position.Bottom}
         id="bottom"
-        onMouseDown={handleAnchorPointerDown}
+        onPointerDown={handleAnchorPointerDown}
         onClick={(e) => handleAnchorClick('bottom', e)}
         title="클릭: 하단 스냅 | 드래그: 노드 연결"
-        className="!w-3.5 !h-3.5 !bottom-0 !top-auto !left-1/2 !-translate-x-1/2 !translate-y-1/2 !transform !rounded-full !bg-[#27374D] hover:!bg-[#526D82] !border-2 !border-white shadow-md hover:shadow-lg opacity-0 group-hover:opacity-100 hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30"
+        className={`!w-3.5 !h-3.5 !bottom-0 !top-auto !left-1/2 !-translate-x-1/2 !translate-y-1/2 !transform !rounded-full !bg-[#27374D] hover:!bg-[#526D82] !border-2 !border-white shadow-md hover:shadow-lg ${
+          selected ? '!opacity-100' : 'opacity-0 group-hover:opacity-100'
+        } hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30`}
       />
 
       {/* LEFT */}
@@ -660,10 +664,12 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         type="source"
         position={Position.Left}
         id="left"
-        onMouseDown={handleAnchorPointerDown}
+        onPointerDown={handleAnchorPointerDown}
         onClick={(e) => handleAnchorClick('left', e)}
         title="클릭: 좌측 스냅 | 드래그: 노드 연결"
-        className="!w-3.5 !h-3.5 !top-1/2 !left-0 !-translate-x-1/2 !-translate-y-1/2 !transform !rounded-full !bg-[#27374D] hover:!bg-[#526D82] !border-2 !border-white shadow-md hover:shadow-lg opacity-0 group-hover:opacity-100 hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30"
+        className={`!w-3.5 !h-3.5 !top-1/2 !left-0 !-translate-x-1/2 !-translate-y-1/2 !transform !rounded-full !bg-[#27374D] hover:!bg-[#526D82] !border-2 !border-white shadow-md hover:shadow-lg ${
+          selected ? '!opacity-100' : 'opacity-0 group-hover:opacity-100'
+        } hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30`}
       />
 
       {/* Header Bar */}
