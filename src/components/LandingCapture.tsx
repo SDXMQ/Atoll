@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from "react";
 import {
   Sparkles,
   ArrowRight,
@@ -8,24 +8,24 @@ import {
   Video,
   FileUp,
   X,
-} from 'lucide-react';
-import { useAtollStoreInstance } from '../hooks/useAtollStore';
-import { Button } from './ui/button';
-import { Kbd } from './ui/kbd';
+} from "lucide-react";
+import { useAtollStoreInstance } from "../hooks/useAtollStore";
+import { Button } from "./ui/button";
+import { Kbd } from "./ui/kbd";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from './ui/dropdown-menu';
-import { getCurrentViewportCenter } from '../utils/canvasViewport';
-import { toast } from 'sonner';
+} from "./ui/dropdown-menu";
+import { getCurrentViewportCenter } from "../utils/canvasViewport";
+import { toast } from "sonner";
 
 interface LandingCaptureProps {
   onDismiss: () => void;
 }
 
-type MediaType = 'image' | 'video' | 'pdf';
+type MediaType = "image" | "video" | "pdf";
 
 interface AttachedMedia {
   type: MediaType;
@@ -34,8 +34,10 @@ interface AttachedMedia {
 
 export function LandingCapture({ onDismiss }: LandingCaptureProps) {
   const store = useAtollStoreInstance();
-  const [content, setContent] = useState('');
-  const [attachedMedia, setAttachedMedia] = useState<AttachedMedia | null>(null);
+  const [content, setContent] = useState("");
+  const [attachedMedia, setAttachedMedia] = useState<AttachedMedia | null>(
+    null,
+  );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
 
@@ -45,10 +47,10 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
 
   useEffect(() => {
     if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      const hasMultipleLines = content.includes('\n');
+      textareaRef.current.style.height = "auto";
+      const hasMultipleLines = content.includes("\n");
       if (!hasMultipleLines && textareaRef.current.scrollHeight <= 44) {
-        textareaRef.current.style.height = '32px';
+        textareaRef.current.style.height = "32px";
       } else {
         textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
       }
@@ -63,31 +65,31 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
 
   const handleSubmit = () => {
     const textToUse = content.trim();
-    const urlToUse = attachedMedia?.url?.trim() || '';
+    const urlToUse = attachedMedia?.url?.trim() || "";
 
     if (!textToUse && !urlToUse) {
-      toast.error('내용을 입력해주세요.');
+      toast.error("내용을 입력해주세요.");
       return;
     }
 
     const { x: centerX, y: centerY } = getCurrentViewportCenter(20);
 
-    let nodeType: 'memo' | 'image' | 'video' | 'pdf' = 'memo';
-    let title = textToUse || '새 아이디어';
+    let nodeType: "memo" | "image" | "video" | "pdf" = "memo";
+    let title = textToUse || "새 아이디어";
     let nodeContent = textToUse;
 
     if (attachedMedia) {
-      if (attachedMedia.type === 'image') {
-        nodeType = 'image';
-        title = textToUse || '이미지 레퍼런스';
+      if (attachedMedia.type === "image") {
+        nodeType = "image";
+        title = textToUse || "이미지 레퍼런스";
         nodeContent = urlToUse;
-      } else if (attachedMedia.type === 'video') {
-        nodeType = 'video';
-        title = textToUse || '영상 레퍼런스';
+      } else if (attachedMedia.type === "video") {
+        nodeType = "video";
+        title = textToUse || "영상 레퍼런스";
         nodeContent = urlToUse;
-      } else if (attachedMedia.type === 'pdf') {
-        nodeType = 'pdf';
-        title = textToUse || '문서 레퍼런스';
+      } else if (attachedMedia.type === "pdf") {
+        nodeType = "pdf";
+        title = textToUse || "문서 레퍼런스";
         nodeContent = urlToUse;
       }
     }
@@ -97,8 +99,8 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
       type: nodeType,
       x: centerX + (Math.random() * 40 - 20),
       y: centerY + (Math.random() * 40 - 20),
-      width: nodeType === 'memo' ? 260 : 300,
-      height: nodeType === 'memo' ? 140 : 220,
+      width: nodeType === "memo" ? 260 : 300,
+      height: nodeType === "memo" ? 140 : 220,
       title,
       content: nodeContent,
       metadata: attachedMedia
@@ -109,14 +111,16 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
         : undefined,
     });
 
-    toast.success('새 아이디어가 캔버스에 추가되었습니다.');
+    toast.success("새 아이디어가 캔버스에 추가되었습니다.");
     onDismiss();
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
+  const handleKeyDown = (
+    e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>,
+  ) => {
     if (e.nativeEvent.isComposing) return;
 
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSubmit();
     }
@@ -151,7 +155,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
       {/* Main Centered Section (ChatGPT Style Visual Center) */}
       <main className="w-full max-w-2xl mx-auto flex flex-col items-center justify-center px-4 -mt-6 sm:-mt-10">
         {/* Atoll Hero Typography - Enlarged */}
-        <h1 className="text-5xl sm:text-6xl md:text-7xl font-mono font-bold tracking-tight text-[#27374D] mb-2.5 text-center select-none">
+        <h1 className="text-5xl sm:text-6xl md:text-9xl font-mono font-bold tracking-tight text-[#27374D] mb-2.5 text-center select-none">
           Atoll
         </h1>
         <p className="text-sm sm:text-base text-[#526D82] text-center mb-8 sm:mb-10 font-sans">
@@ -163,13 +167,13 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
           {/* Attached Media Section */}
           {attachedMedia && (
             <div className="flex items-center gap-2 px-3 py-2 bg-[#F8FAFC] border border-[#DDE6ED] rounded-xl text-xs sm:text-sm">
-              {attachedMedia.type === 'image' && (
+              {attachedMedia.type === "image" && (
                 <ImageIcon className="w-4 h-4 text-[#526D82] shrink-0" />
               )}
-              {attachedMedia.type === 'video' && (
+              {attachedMedia.type === "video" && (
                 <Video className="w-4 h-4 text-[#526D82] shrink-0" />
               )}
-              {attachedMedia.type === 'pdf' && (
+              {attachedMedia.type === "pdf" && (
                 <FileUp className="w-4 h-4 text-[#526D82] shrink-0" />
               )}
 
@@ -182,11 +186,11 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                 }
                 onKeyDown={handleKeyDown}
                 placeholder={
-                  attachedMedia.type === 'image'
-                    ? '이미지 URL 입력...'
-                    : attachedMedia.type === 'video'
-                    ? 'YouTube URL 입력...'
-                    : '문서/PDF 링크 입력...'
+                  attachedMedia.type === "image"
+                    ? "이미지 URL 입력..."
+                    : attachedMedia.type === "video"
+                      ? "YouTube URL 입력..."
+                      : "문서/PDF 링크 입력..."
                 }
                 className="flex-1 bg-transparent border-none outline-none text-xs sm:text-sm text-[#27374D] placeholder:text-[#9DB2BF]"
               />
@@ -205,7 +209,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
           {/* Inline Input Row: [+] Button, Auto-expanding Textarea, Send Button */}
           <div
             className={`flex w-full gap-2.5 sm:gap-3 ${
-              content.includes('\n') ? 'items-end' : 'items-center'
+              content.includes("\n") ? "items-end" : "items-center"
             }`}
           >
             {/* Left: + Button for Multimedia */}
@@ -221,21 +225,21 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48">
                 <DropdownMenuItem
-                  onClick={() => setAttachedMedia({ type: 'image', url: '' })}
+                  onClick={() => setAttachedMedia({ type: "image", url: "" })}
                   className="cursor-pointer py-2 text-xs sm:text-sm"
                 >
                   <ImageIcon className="w-4 h-4 mr-2 text-[#526D82]" />
                   <span>이미지 추가</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => setAttachedMedia({ type: 'video', url: '' })}
+                  onClick={() => setAttachedMedia({ type: "video", url: "" })}
                   className="cursor-pointer py-2 text-xs sm:text-sm"
                 >
                   <Video className="w-4 h-4 mr-2 text-[#526D82]" />
                   <span>유튜브 영상 추가</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => setAttachedMedia({ type: 'pdf', url: '' })}
+                  onClick={() => setAttachedMedia({ type: "pdf", url: "" })}
                   className="cursor-pointer py-2 text-xs sm:text-sm"
                 >
                   <FileUp className="w-4 h-4 mr-2 text-[#526D82]" />
@@ -252,11 +256,11 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               onKeyDown={handleKeyDown}
               placeholder={
                 attachedMedia
-                  ? '아이디어에 대한 메모나 설명을 덧붙여보세요...'
-                  : '어떤 생각이든 자유롭게 적어보세요...'
+                  ? "아이디어에 대한 메모나 설명을 덧붙여보세요..."
+                  : "어떤 생각이든 자유롭게 적어보세요..."
               }
               rows={1}
-              style={{ minHeight: '32px', height: '32px' }}
+              style={{ minHeight: "32px", height: "32px" }}
               className="flex-1 resize-none py-0.5 px-2 text-base sm:text-lg text-[#27374D] bg-transparent border-none outline-none leading-7 placeholder:text-[#9DB2BF] max-h-48 overflow-y-auto block"
             />
 
@@ -267,8 +271,8 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               onClick={handleSubmit}
               className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-all shadow-xs ${
                 canSubmit
-                  ? 'bg-[#27374D] text-white hover:bg-[#526D82] cursor-pointer'
-                  : 'bg-[#DDE6ED] text-[#9DB2BF] cursor-not-allowed opacity-60'
+                  ? "bg-[#27374D] text-white hover:bg-[#526D82] cursor-pointer"
+                  : "bg-[#DDE6ED] text-[#9DB2BF] cursor-not-allowed opacity-60"
               }`}
               title="아이디어 기록 (Enter)"
             >

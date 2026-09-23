@@ -9,6 +9,7 @@ import {
   Node,
   Edge,
   Connection,
+  ConnectionMode,
   BackgroundVariant,
   ReactFlowInstance,
   Viewport,
@@ -20,6 +21,7 @@ import { RemovableEdge } from './RemovableEdge';
 import { calculate4WayCenterSnap, areRectsDocked, rerouteEdgesOnDock, Rect } from '../math/docking';
 import { PortPosition } from '../state/types';
 import { setGlobalFlowInstance } from '../utils/canvasViewport';
+import { toast } from 'sonner';
 
 const nodeTypes = {
   default: CustomNode,
@@ -74,6 +76,8 @@ export function AtollCanvas() {
   const isClusterDrag = useRef(true);
   const dragStartPos = useRef<{ x: number; y: number } | null>(null);
   const clusterNodes = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const initialDockedPartners = useRef<Set<string>>(new Set());
+  const lastDragEndTime = useRef<number>(0);
 
   // Visual Magnet Snap Ghost Preview state
   const [snapPreview, setSnapPreview] = useState<{
@@ -198,20 +202,39 @@ export function AtollCanvas() {
       isClusterDrag.current = shouldMoveCluster;
       clickHistory.current = { id: draggedNode.id, time: now };
 
+      // 글로벌 드래그 타임스탬프 갱신 (더블클릭 세부메뉴 오작동 방지)
+      if (typeof window !== 'undefined') {
+        (window as any).__atoll_last_drag_time = now;
+      }
+
       dragStartPos.current = { x: draggedNode.position.x, y: draggedNode.position.y };
       clusterNodes.current.clear();
+      initialDockedPartners.current.clear();
+
+      // 드래그 시작 시점에 맞닿아 있는 파트너 노드들 기억 (분리 드래그 시 자석 재흡착 방지)
+      const currentNodes = nodes;
+      const currNode = currentNodes.find((n) => n.id === draggedNode.id);
+      if (currNode) {
+        const currRect = getNodeRect(currNode);
+        for (const other of currentNodes) {
+          if (other.id === draggedNode.id) continue;
+          const otherRect = getNodeRect(other);
+          if (areRectsDocked(currRect, otherRect, 6)) {
+            initialDockedPartners.current.add(other.id);
+          }
+        }
+      }
 
       if (shouldMoveCluster) {
-        const currentNodes = nodes;
         const visited = new Set<string>([draggedNode.id]);
         const queue = [draggedNode.id];
 
         while (queue.length > 0) {
           const currId = queue.shift()!;
-          const currNode = currentNodes.find((n) => n.id === currId);
-          if (!currNode) continue;
+          const currentNode = currentNodes.find((n) => n.id === currId);
+          if (!currentNode) continue;
 
-          const currRect = getNodeRect(currNode);
+          const currRect = getNodeRect(currentNode);
 
           for (const other of currentNodes) {
             if (visited.has(other.id)) continue;
@@ -241,6 +264,10 @@ export function AtollCanvas() {
   // Synchronized Cluster Drag (Default Single Drag) & Ghost Snap Preview calculation
   const onNodeDrag = useCallback(
     (_: any, draggedNode: Node) => {
+      if (typeof window !== 'undefined') {
+        (window as any).__atoll_last_drag_time = Date.now();
+      }
+
       // 1. Move docked cluster nodes together in real-time if cluster drag active
       if (isClusterDrag.current && dragStartPos.current && clusterNodes.current.size > 1) {
         const dx = draggedNode.position.x - dragStartPos.current.x;
@@ -280,6 +307,11 @@ export function AtollCanvas() {
           (isClusterDrag.current && clusterNodes.current.has(otherNode.id)) ||
           otherNode.id === draggedNode.id
         ) {
+          continue;
+        }
+
+        // 더블클릭 분리 드래그(!isClusterDrag)일 때는, 원래 붙어있던 파트너와의 재스냅을 억제하여 시원하게 떼어냄!
+        if (!isClusterDrag.current && initialDockedPartners.current.has(otherNode.id)) {
           continue;
         }
 
@@ -389,6 +421,17 @@ export function AtollCanvas() {
         }
       }
 
+      if (typeof window !== 'undefined') {
+        (window as any).__atoll_last_drag_time = Date.now();
+      }
+      lastDragEndTime.current = Date.now();
+
+      // 더블클릭 분리 드래그 성공 알림
+      if (!isClusterDrag.current && initialDockedPartners.current.size > 0 && (Math.abs(finalDx) > 8 || Math.abs(finalDy) > 8)) {
+        toast.success('스냅 블럭이 단독으로 분리되었습니다.');
+      }
+      initialDockedPartners.current.clear();
+
       dragStartPos.current = null;
       clusterNodes.current.clear();
       isClusterDrag.current = true;
@@ -427,6 +470,8 @@ export function AtollCanvas() {
       <ReactFlow
         nodes={nodes}
         edges={edges}
+        connectionMode={ConnectionMode.Loose}
+        nodeDragThreshold={4}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeClick={onNodeClick}

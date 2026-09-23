@@ -14,11 +14,15 @@ interface ShortcutsModalProps {
 }
 
 const SHORTCUTS = [
-  { keys: ['Enter'], desc: '생각 저장' },
+  { keys: ['Enter'], desc: '생각 저장 / 입력 컨펌' },
+  { keys: ['Shift', '+', 'Enter'], desc: '본문 줄바꿈' },
+  { keys: ['Tab', '/', 'Alt+Tab'], desc: '제목 ↔ 본문 이동' },
+  { keys: ['Double', 'Click'], desc: '제자리: 세부페이지 / 드래그: 스냅 떼기' },
+  { keys: ['Click'], desc: '블럭 내용 편집' },
+  { keys: ['Drag', 'Block'], desc: '스냅 덩어리 함께 이동' },
   { keys: ['Drag', 'Near'], desc: '블럭 간 자석 스냅 도킹' },
   { keys: ['+', 'Click'], desc: '4방향 연관 블럭 스냅 생성' },
   { keys: ['Port', 'Drag'], desc: '블럭 간 노드 연결' },
-  { keys: ['Double', 'Click'], desc: '블럭 내용 편집' },
   { keys: ['⌘', 'K'], desc: '검색 / 캡처' },
   { keys: ['ESC'], desc: '닫기' },
   { keys: ['Space', '+', 'Drag'], desc: '캔버스 이동' },

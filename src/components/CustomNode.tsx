@@ -50,6 +50,14 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   // Content edit state
   const [isEditingContent, setIsEditingContent] = useState(false);
   const [content, setContent] = useState(nodeData.content || '');
+  const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Click timing debounce ref (단일 클릭 편집 vs 더블클릭 세부페이지 이동 분기)
+  const clickTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Mouse movement tracking for distinguishing still double-click (subpage) vs drag (disconnect)
+  const mouseStartPos = useRef<{ x: number; y: number } | null>(null);
+  const hasMovedDuringClick = useRef<boolean>(false);
 
   // Media URL edit state
   const [isEditingMedia, setIsEditingMedia] = useState(false);
@@ -113,10 +121,27 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     }
   }, [isEditingTitle]);
 
-  const saveTitle = () => {
+  useEffect(() => {
+    if (isEditingContent && contentTextareaRef.current) {
+      contentTextareaRef.current.focus();
+      const len = contentTextareaRef.current.value.length;
+      contentTextareaRef.current.setSelectionRange(len, len);
+    }
+  }, [isEditingContent]);
+
+  useEffect(() => {
+    return () => {
+      if (clickTimerRef.current) {
+        clearTimeout(clickTimerRef.current);
+      }
+    };
+  }, []);
+
+  const saveTitle = (overrideTitle?: string) => {
     setIsEditingTitle(false);
-    if (title.trim() !== nodeData.title) {
-      const newTitle = title.trim() || '제목 없는 블럭';
+    const targetTitle = overrideTitle !== undefined ? overrideTitle : title;
+    if (targetTitle.trim() !== nodeData.title) {
+      const newTitle = targetTitle.trim() || '제목 없는 블럭';
       storeInstance.addNode({
         ...nodeData,
         id,
@@ -132,6 +157,122 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       }
       toast.success('제목이 수정되었습니다.');
     }
+  };
+
+  const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+
+    // Tab 또는 Alt+Tab: 본문으로 이동
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      saveTitle();
+      setIsEditingTitle(false);
+      if (!nodeData.type || nodeData.type === 'memo') {
+        setIsEditingContent(true);
+      }
+      return;
+    }
+
+    // 단독 Enter: 바로 입력 컨펌 (저장 후 편집 종료)
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveTitle();
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setIsEditingTitle(false);
+      return;
+    }
+  };
+
+  const handleContentKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
+
+    // Shift + Enter: 줄바꿈 허용 (기본 동작)
+    if (e.key === 'Enter' && e.shiftKey) {
+      return;
+    }
+
+    // 단독 Enter: 바로 입력 컨펌 (저장 후 편집 종료)
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      saveContent(content);
+      setIsEditingContent(false);
+      toast.success('메모가 저장되었습니다.');
+      return;
+    }
+
+    // Tab 또는 Alt+Tab 또는 Shift+Tab: 제목으로 이동
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      saveContent(content);
+      setIsEditingContent(false);
+      setIsEditingTitle(true);
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setIsEditingContent(false);
+      return;
+    }
+  };
+
+  const handleTitleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (clickTimerRef.current) {
+      clearTimeout(clickTimerRef.current);
+    }
+    clickTimerRef.current = setTimeout(() => {
+      setIsEditingTitle(true);
+      clickTimerRef.current = null;
+    }, 220);
+  };
+
+  const handleContentClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (clickTimerRef.current) {
+      clearTimeout(clickTimerRef.current);
+    }
+    clickTimerRef.current = setTimeout(() => {
+      setIsEditingContent(true);
+      clickTimerRef.current = null;
+    }, 220);
+  };
+
+  const handleCardDoubleClick = (e: React.MouseEvent) => {
+    if (clickTimerRef.current) {
+      clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
+
+    if (isEditingTitle || isEditingContent) return;
+
+    // 더블클릭 후 움직였으면(드래그) 떼어내기 동작이므로 세부메뉴(하위 페이지) 진입 차단!
+    if (hasMovedDuringClick.current) {
+      return;
+    }
+    if (typeof window !== 'undefined' && (window as any).__atoll_last_drag_time) {
+      if (Date.now() - (window as any).__atoll_last_drag_time < 400) {
+        return;
+      }
+    }
+
+    const target = e.target as HTMLElement;
+    if (
+      target.closest('input') ||
+      target.closest('textarea') ||
+      target.closest('button') ||
+      target.closest('.react-flow__handle')
+    ) {
+      return;
+    }
+
+    // 안 움직인 제자리 더블클릭일 때만 세부페이지(하위 페이지) 진입!
+    e.stopPropagation();
+    handleEnterSubpage(e);
   };
 
   const saveContent = (newContent: string) => {
@@ -434,88 +575,96 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   return (
     <div
       ref={cardRef}
+      onMouseDown={(e) => {
+        mouseStartPos.current = { x: e.clientX, y: e.clientY };
+        hasMovedDuringClick.current = false;
+      }}
+      onMouseMove={(e) => {
+        if (mouseStartPos.current) {
+          const dist = Math.hypot(
+            e.clientX - mouseStartPos.current.x,
+            e.clientY - mouseStartPos.current.y
+          );
+          if (dist > 5) {
+            hasMovedDuringClick.current = true;
+          }
+        }
+      }}
+      onDoubleClick={handleCardDoubleClick}
       className={`group relative min-w-[220px] max-w-[340px] p-3.5 bg-white border rounded-[3px] shadow-2xs hover:shadow-xs transition-[border-color,box-shadow] duration-150 select-none ${
         selected
           ? 'border-[#27374D] ring-2 ring-[#27374D]/20'
           : 'border-[#DDE6ED] hover:border-[#9DB2BF]'
       }`}
     >
-      {/* 4-Way Thin Rectangle Hover Snap/Wire Bars (Touch block edges exactly, invisible until hovering edge) */}
+      {/* 4-Way Circular Hover Snap/Wire Anchors (Centered on each edge, hidden until hover, floating on mouseover) */}
       {/* TOP */}
-      <div className="absolute -top-2 left-0 right-0 h-4 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 cursor-pointer group/side-top">
-        <Handle
-          type="source"
-          position={Position.Top}
-          id="top"
-          onMouseDown={handleAnchorPointerDown}
-          onClick={(e) => handleAnchorClick('top', e)}
-          title="클릭: 상단 스냅 | 드래그: 노드 연결"
-          className="!w-full !h-[3px] !top-1/2 !-translate-y-1/2 !left-0 !transform-none !rounded-none !border-none !bg-[#27374D] hover:!bg-[#526D82] shadow-2xs transition-colors cursor-pointer"
-        />
-        <Handle
-          type="target"
-          position={Position.Top}
-          id="top"
-          className="!w-full !h-[3px] !top-1/2 !-translate-y-1/2 !left-0 !opacity-0 !pointer-events-none"
-        />
-      </div>
+      <Handle
+        type="target"
+        position={Position.Top}
+        id="top"
+        className="!w-5 !h-5 !top-0 !left-1/2 !-translate-x-1/2 !-translate-y-1/2 !transform !rounded-full !bg-transparent !border-none !opacity-0 z-20"
+      />
+      <Handle
+        type="source"
+        position={Position.Top}
+        id="top"
+        onMouseDown={handleAnchorPointerDown}
+        onClick={(e) => handleAnchorClick('top', e)}
+        title="클릭: 상단 스냅 | 드래그: 노드 연결"
+        className="!w-3.5 !h-3.5 !top-0 !left-1/2 !-translate-x-1/2 !-translate-y-1/2 !transform !rounded-full !bg-[#27374D] hover:!bg-[#526D82] !border-2 !border-white shadow-md hover:shadow-lg opacity-0 group-hover:opacity-100 hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30"
+      />
 
       {/* RIGHT */}
-      <div className="absolute -right-2 top-0 bottom-0 w-4 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 cursor-pointer group/side-right">
-        <Handle
-          type="source"
-          position={Position.Right}
-          id="right"
-          onMouseDown={handleAnchorPointerDown}
-          onClick={(e) => handleAnchorClick('right', e)}
-          title="클릭: 우측 스냅 | 드래그: 노드 연결"
-          className="!w-[3px] !h-full !left-1/2 !-translate-x-1/2 !top-0 !transform-none !rounded-none !border-none !bg-[#27374D] hover:!bg-[#526D82] shadow-2xs transition-colors cursor-pointer"
-        />
-        <Handle
-          type="target"
-          position={Position.Right}
-          id="right"
-          className="!w-[3px] !h-full !left-1/2 !-translate-x-1/2 !top-0 !opacity-0 !pointer-events-none"
-        />
-      </div>
+      <Handle
+        type="target"
+        position={Position.Right}
+        id="right"
+        className="!w-5 !h-5 !top-1/2 !right-0 !left-auto !translate-x-1/2 !-translate-y-1/2 !transform !rounded-full !bg-transparent !border-none !opacity-0 z-20"
+      />
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="right"
+        onMouseDown={handleAnchorPointerDown}
+        onClick={(e) => handleAnchorClick('right', e)}
+        title="클릭: 우측 스냅 | 드래그: 노드 연결"
+        className="!w-3.5 !h-3.5 !top-1/2 !right-0 !left-auto !translate-x-1/2 !-translate-y-1/2 !transform !rounded-full !bg-[#27374D] hover:!bg-[#526D82] !border-2 !border-white shadow-md hover:shadow-lg opacity-0 group-hover:opacity-100 hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30"
+      />
 
       {/* BOTTOM */}
-      <div className="absolute -bottom-2 left-0 right-0 h-4 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 cursor-pointer group/side-bottom">
-        <Handle
-          type="source"
-          position={Position.Bottom}
-          id="bottom"
-          onMouseDown={handleAnchorPointerDown}
-          onClick={(e) => handleAnchorClick('bottom', e)}
-          title="클릭: 하단 스냅 | 드래그: 노드 연결"
-          className="!w-full !h-[3px] !top-1/2 !-translate-y-1/2 !left-0 !transform-none !rounded-none !border-none !bg-[#27374D] hover:!bg-[#526D82] shadow-2xs transition-colors cursor-pointer"
-        />
-        <Handle
-          type="target"
-          position={Position.Bottom}
-          id="bottom"
-          className="!w-full !h-[3px] !top-1/2 !-translate-y-1/2 !left-0 !opacity-0 !pointer-events-none"
-        />
-      </div>
+      <Handle
+        type="target"
+        position={Position.Bottom}
+        id="bottom"
+        className="!w-5 !h-5 !bottom-0 !top-auto !left-1/2 !-translate-x-1/2 !translate-y-1/2 !transform !rounded-full !bg-transparent !border-none !opacity-0 z-20"
+      />
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="bottom"
+        onMouseDown={handleAnchorPointerDown}
+        onClick={(e) => handleAnchorClick('bottom', e)}
+        title="클릭: 하단 스냅 | 드래그: 노드 연결"
+        className="!w-3.5 !h-3.5 !bottom-0 !top-auto !left-1/2 !-translate-x-1/2 !translate-y-1/2 !transform !rounded-full !bg-[#27374D] hover:!bg-[#526D82] !border-2 !border-white shadow-md hover:shadow-lg opacity-0 group-hover:opacity-100 hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30"
+      />
 
       {/* LEFT */}
-      <div className="absolute -left-2 top-0 bottom-0 w-4 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity duration-150 z-30 cursor-pointer group/side-left">
-        <Handle
-          type="source"
-          position={Position.Left}
-          id="left"
-          onMouseDown={handleAnchorPointerDown}
-          onClick={(e) => handleAnchorClick('left', e)}
-          title="클릭: 좌측 스냅 | 드래그: 노드 연결"
-          className="!w-[3px] !h-full !left-1/2 !-translate-x-1/2 !top-0 !transform-none !rounded-none !border-none !bg-[#27374D] hover:!bg-[#526D82] shadow-2xs transition-colors cursor-pointer"
-        />
-        <Handle
-          type="target"
-          position={Position.Left}
-          id="left"
-          className="!w-[3px] !h-full !left-1/2 !-translate-x-1/2 !top-0 !opacity-0 !pointer-events-none"
-        />
-      </div>
+      <Handle
+        type="target"
+        position={Position.Left}
+        id="left"
+        className="!w-5 !h-5 !top-1/2 !left-0 !-translate-x-1/2 !-translate-y-1/2 !transform !rounded-full !bg-transparent !border-none !opacity-0 z-20"
+      />
+      <Handle
+        type="source"
+        position={Position.Left}
+        id="left"
+        onMouseDown={handleAnchorPointerDown}
+        onClick={(e) => handleAnchorClick('left', e)}
+        title="클릭: 좌측 스냅 | 드래그: 노드 연결"
+        className="!w-3.5 !h-3.5 !top-1/2 !left-0 !-translate-x-1/2 !-translate-y-1/2 !transform !rounded-full !bg-[#27374D] hover:!bg-[#526D82] !border-2 !border-white shadow-md hover:shadow-lg opacity-0 group-hover:opacity-100 hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30"
+      />
 
       {/* Header Bar */}
       <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-[#DDE6ED]">
@@ -546,18 +695,8 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           )}
         </div>
 
-        {/* Header Actions: Subpage Button + Dropdown Menu */}
+        {/* Header Actions: Dropdown Menu */}
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={handleEnterSubpage}
-            title="클릭하여 세부페이지 열기"
-            className="flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-[2px] bg-[#DDE6ED]/40 hover:bg-[#27374D] text-[#27374D] hover:text-white border border-[#9DB2BF]/30 transition-all cursor-pointer shadow-2xs group/subbtn active:scale-95"
-          >
-            <FolderOpen className="w-3 h-3 transition-transform group-hover/subbtn:scale-110" />
-            <span>세부페이지</span>
-          </button>
-
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -648,24 +787,22 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               ref={titleInputRef}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') saveTitle();
-                if (e.key === 'Escape') setIsEditingTitle(false);
-              }}
-              onBlur={saveTitle}
+              onKeyDown={handleTitleKeyDown}
+              onBlur={() => saveTitle()}
               className="w-full bg-[#F8FAFC] border border-[#27374D] rounded-[2px] px-2 py-0.5 text-xs text-[#27374D] outline-none font-medium"
             />
             <button
-              onClick={saveTitle}
+              onClick={() => saveTitle()}
               className="p-1 rounded-[2px] bg-[#27374D] text-white hover:bg-[#526D82]"
+              title="저장 (Enter)"
             >
               <Check className="w-3 h-3" />
             </button>
           </div>
         ) : (
           <h4
-            onDoubleClick={() => setIsEditingTitle(true)}
-            title="더블클릭하여 제목 수정"
+            onClick={handleTitleClick}
+            title="클릭하여 제목 수정 (더블클릭: 세부페이지)"
             className="text-[#27374D] text-xs font-semibold leading-snug break-words whitespace-pre-wrap cursor-text hover:text-[#526D82] transition-colors"
           >
             {nodeData.title || '새로운 아이디어'}
@@ -848,17 +985,19 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         <div className="mt-1">
           {isEditingContent ? (
             <textarea
-              autoFocus
+              ref={contentTextareaRef}
               value={content}
               onChange={(e) => saveContent(e.target.value)}
+              onKeyDown={handleContentKeyDown}
               onBlur={() => setIsEditingContent(false)}
               rows={3}
-              placeholder="메모..."
+              placeholder="메모... (Enter: 저장, Shift+Enter: 줄바꿈)"
               className="w-full p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82] resize-y"
             />
           ) : (
             <p
-              onClick={() => setIsEditingContent(true)}
+              onClick={handleContentClick}
+              title="클릭하여 메모 수정 (더블클릭: 세부페이지)"
               className="text-[#526D82] text-xs leading-relaxed break-words whitespace-pre-wrap cursor-text hover:text-[#27374D] transition-colors min-h-[1.5rem]"
             >
               {content || (
