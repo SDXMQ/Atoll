@@ -12,7 +12,7 @@ export default function App() {
 
   return (
     <div
-      className="w-screen h-screen relative overflow-hidden text-[#27374D] bg-[#F8FAFC] font-sans select-none"
+      className="w-screen h-dvh relative overflow-hidden text-[#27374D] bg-[#F8FAFC] font-sans select-none"
       data-vaul-drawer-wrapper=""
     >
       {/* 1. Initial Thought Capture Landing View */}
@@ -36,7 +36,7 @@ export default function App() {
 
       <Toaster
         theme="light"
-        position="bottom-left"
+        position="top-right"
         toastOptions={{
           className:
             '!bg-white !text-[#27374D] !border-[#DDE6ED] !shadow-xl !rounded-xl !text-xs',
