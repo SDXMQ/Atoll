@@ -21,8 +21,8 @@ import { RemovableEdge } from './RemovableEdge';
 import { calculate4WayCenterSnap, areRectsDocked, rerouteEdgesOnDock, Rect } from '../math/docking';
 import { PortPosition } from '../state/types';
 import { setGlobalFlowInstance } from '../utils/canvasViewport';
+import { Map as MapIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { Map } from 'lucide-react';
 
 const nodeTypes = {
   default: CustomNode,
@@ -561,7 +561,7 @@ export function AtollCanvas() {
             className="pointer-events-auto flex items-center justify-center w-8 h-8 rounded-[3px] bg-white border border-[#DDE6ED] shadow-sm text-[#526D82] hover:bg-[#DDE6ED]/40 hover:text-[#27374D] transition-colors"
             title="미니맵 토글"
           >
-            <Map className="w-4 h-4" />
+            <MapIcon className="w-4 h-4" />
           </button>
         </div>
       </ReactFlow>

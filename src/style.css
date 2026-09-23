@@ -1367,17 +1367,33 @@ html, body, #root {
   transform: translateY(-1px);
 }
 
- 
- / *    % %  M o b i l e   R e s p o n s i v e    % %  * /  
- @ m e d i a   ( m a x - w i d t h :   6 4 0 p x )   {  
-     . b r e a d c r u m b - c o n t a i n e r   {   t o p :   5 6 p x   ! i m p o r t a n t ;   l e f t :   1 2 p x   ! i m p o r t a n t ;   r i g h t :   1 2 p x   ! i m p o r t a n t ;   f o n t - s i z e :   1 1 p x   ! i m p o r t a n t ;   m a x - w i d t h :   c a l c ( 1 0 0 v w   -   2 4 p x )   ! i m p o r t a n t ;   o v e r f l o w - x :   a u t o   ! i m p o r t a n t ;   h e i g h t :   3 6 p x   ! i m p o r t a n t ;   }  
-     . v a u l t - f l o a t i n g - b t n   {   b o t t o m :   1 6 p x   ! i m p o r t a n t ;   r i g h t :   1 6 p x   ! i m p o r t a n t ;   }  
-     . q u i c k - c a p t u r e - c o n t a i n e r . s t a t e - c e n t e r   {   t o p :   3 0 %   ! i m p o r t a n t ;   }  
- }  
-  
- / *    % %  T o u c h   d e v i c e :   h o v e r   )¼´Å   % %  * /  
- @ m e d i a   ( h o v e r :   n o n e )   {  
-     . c a n v a s - p o r t   {   w i d t h :   1 6 p x   ! i m p o r t a n t ;   h e i g h t :   1 6 p x   ! i m p o r t a n t ;   }  
-     . s y m b o l i c - l i n k - b a d g e : h o v e r   . s y m b o l i c - l i n k - t o o l t i p   {   d i s p l a y :   n o n e   ! i m p o r t a n t ;   }  
- }  
- 
+/* -- Mobile Responsive -- */
+@media (max-width: 640px) {
+  .breadcrumb-container {
+    top: 56px !important;
+    left: 12px !important;
+    right: 12px !important;
+    font-size: 11px !important;
+    max-width: calc(100vw - 24px) !important;
+    overflow-x: auto !important;
+    height: 36px !important;
+  }
+  .vault-floating-btn {
+    bottom: 16px !important;
+    right: 16px !important;
+  }
+  .quick-capture-container.state-center {
+    top: 30% !important;
+  }
+}
+
+/* -- Touch device: hover defense -- */
+@media (hover: none) {
+  .canvas-port {
+    width: 16px !important;
+    height: 16px !important;
+  }
+  .symbolic-link-badge:hover .symbolic-link-tooltip {
+    display: none !important;
+  }
+}
