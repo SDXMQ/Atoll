@@ -22,6 +22,7 @@ import { calculate4WayCenterSnap, areRectsDocked, rerouteEdgesOnDock, Rect } fro
 import { PortPosition } from '../state/types';
 import { setGlobalFlowInstance } from '../utils/canvasViewport';
 import { toast } from 'sonner';
+import { Map } from 'lucide-react';
 
 const nodeTypes = {
   default: CustomNode,
@@ -80,6 +81,10 @@ export function AtollCanvas() {
   const lastDragEndTime = useRef<number>(0);
 
   // Visual Magnet Snap Ghost Preview state
+  const [isMiniMapOpen, setIsMiniMapOpen] = useState(
+    typeof window !== 'undefined' && window.innerWidth > 640
+  );
+
   const [snapPreview, setSnapPreview] = useState<{
     x: number;
     y: number;
@@ -531,19 +536,34 @@ export function AtollCanvas() {
         </ViewportPortal>
 
         <Controls
-          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-[3px] !shadow-2xs overflow-hidden [&>button]:!bg-transparent [&>button]:!border-b [&>button]:!border-[#DDE6ED] [&>button]:!text-[#526D82] hover:[&>button]:!text-[#27374D] hover:[&>button]:!bg-[#DDE6ED]/40 [&>button_svg]:!fill-current !bottom-6 !left-6"
+          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-[3px] !shadow-2xs overflow-hidden [&>button]:!bg-transparent [&>button]:!border-b [&>button]:!border-[#DDE6ED] [&>button]:!text-[#526D82] hover:[&>button]:!text-[#27374D] hover:[&>button]:!bg-[#DDE6ED]/40 [&>button_svg]:!fill-current max-sm:!bottom-28 max-sm:!left-4 sm:!bottom-6 sm:!left-6"
         />
-        <MiniMap
-          nodeStrokeWidth={2}
-          nodeColor={(n: any) => {
-            if (n.data?.type === 'image') return '#526D82';
-            if (n.data?.type === 'video') return '#27374D';
-            if (n.data?.type === 'pdf') return '#9DB2BF';
-            return '#27374D';
-          }}
-          maskColor="rgba(248, 250, 252, 0.75)"
-          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-[3px] !shadow-2xs overflow-hidden !bottom-6"
-        />
+
+        {/* MiniMap Panel & Toggle */}
+        <div className="absolute bottom-6 right-24 sm:right-32 z-50 flex flex-col items-end gap-2 pointer-events-none">
+          {isMiniMapOpen && (
+            <div className="pointer-events-auto">
+              <MiniMap
+                nodeStrokeWidth={2}
+                nodeColor={(n: any) => {
+                  if (n.data?.type === 'image') return '#526D82';
+                  if (n.data?.type === 'video') return '#27374D';
+                  if (n.data?.type === 'pdf') return '#9DB2BF';
+                  return '#27374D';
+                }}
+                maskColor="rgba(248, 250, 252, 0.75)"
+                className="!m-0 !bg-white/95 !border !border-[#DDE6ED] !rounded-[3px] !shadow-2xs overflow-hidden"
+              />
+            </div>
+          )}
+          <button
+            onClick={() => setIsMiniMapOpen(!isMiniMapOpen)}
+            className="pointer-events-auto flex items-center justify-center w-8 h-8 rounded-[3px] bg-white border border-[#DDE6ED] shadow-sm text-[#526D82] hover:bg-[#DDE6ED]/40 hover:text-[#27374D] transition-colors"
+            title="미니맵 토글"
+          >
+            <Map className="w-4 h-4" />
+          </button>
+        </div>
       </ReactFlow>
     </div>
   );
