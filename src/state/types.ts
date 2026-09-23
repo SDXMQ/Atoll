@@ -143,6 +143,10 @@ export interface IAtollStore {
   restoreFromVault(nodeId: string, targetPosition: Point): void;
   setViewport(x: number, y: number, zoom: number): void;
   setViewport(viewport: Viewport): void;
+  createSubcanvas(title: string, parentSubcanvasId?: string | null): string;
+  removeSubcanvas(subcanvasId: string): void;
+  hydrate(state: Partial<AtollState>): void;
+  resetToDefault(): void;
   subscribe(listener: (state: AtollState) => void): () => void;
 }
 

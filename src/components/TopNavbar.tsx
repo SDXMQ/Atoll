@@ -11,7 +11,7 @@ import {
   Home,
   Search,
 } from 'lucide-react';
-import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
+import { useAtollStore, useAtollStoreInstance, useStorageStatus } from '../hooks/useAtollStore';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Separator } from './ui/separator';
@@ -28,6 +28,7 @@ interface TopNavbarProps {
 export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps) {
   const store = useAtollStore();
   const storeInstance = useAtollStoreInstance();
+  const storageStatus = useStorageStatus();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const activeNodesCount = Object.keys(store.nodes || {}).length;
@@ -50,18 +51,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
     const pageName = prompt('새 하위 페이지 이름을 입력하세요:', '새 아이디어 공간');
     if (!pageName?.trim()) return;
 
-    const newSubId = `subcanvas-${Date.now()}`;
-    // Create subcanvas in store
-    const nextSubcanvases = {
-      ...store.subcanvases,
-      [newSubId]: {
-        id: newSubId,
-        parentSubcanvasId: store.currentSubcanvasId ?? null,
-        title: pageName.trim(),
-        nodeIds: [],
-      },
-    };
-    (storeInstance as any).state.subcanvases = nextSubcanvases;
+    const newSubId = storeInstance.createSubcanvas(pageName.trim(), store.currentSubcanvasId ?? null);
     storeInstance.enterSubcanvas(newSubId);
     toast.success(`'${pageName.trim()}' 하위 페이지로 이동했습니다.`);
   };
@@ -165,11 +155,35 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
             </Tooltip>
           </div>
 
-          {/* Metric Badges */}
-          <div className="hidden lg:flex items-center gap-1.5 ml-1">
+          {/* Metric Badges & Persistence Status */}
+          <div className="hidden lg:flex items-center gap-2 ml-1">
             <Badge variant="default" className="h-5 px-1.5 font-mono text-[10px] rounded-[2px]">
               {activeNodesCount} 블럭
             </Badge>
+
+            <div className="flex items-center gap-1 text-[10px] font-mono text-[#526D82]">
+              {storageStatus === 'saving' ? (
+                <span className="flex items-center gap-1 text-amber-600">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                  저장 중
+                </span>
+              ) : storageStatus === 'saved' ? (
+                <span className="flex items-center gap-1 text-emerald-600">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  저장됨
+                </span>
+              ) : storageStatus === 'error' ? (
+                <span className="flex items-center gap-1 text-rose-600">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  저장 오류
+                </span>
+              ) : (
+                <span className="flex items-center gap-1 text-[#9DB2BF]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#9DB2BF]" />
+                  캐시 동기화
+                </span>
+              )}
+            </div>
           </div>
         </div>
 

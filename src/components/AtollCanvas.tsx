@@ -15,7 +15,7 @@ import {
   Viewport,
   ViewportPortal,
 } from '@xyflow/react';
-import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
+import { useAtollStore, useAtollStoreInstance, hasPersistedData } from '../hooks/useAtollStore';
 import { CustomNode } from './CustomNode';
 import { RemovableEdge } from './RemovableEdge';
 import { calculate4WayCenterSnap, areRectsDocked, rerouteEdgesOnDock, Rect } from '../math/docking';
@@ -95,9 +95,9 @@ export function AtollCanvas() {
     targetHandle?: PortPosition;
   } | null>(null);
 
-  // Initialize Canvas with Default Blocks on empty state
+  // Initialize Canvas with Default Blocks only on first visit (no persisted data)
   useEffect(() => {
-    if (Object.keys(store.nodes).length === 0) {
+    if (!hasPersistedData && Object.keys(store.nodes).length === 0) {
       const rootId = `block-${Date.now()}`;
       const childId = `block-${Date.now() + 1}`;
 

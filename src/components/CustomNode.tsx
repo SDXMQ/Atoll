@@ -445,16 +445,10 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       storeInstance.enterSubcanvas(existingSub.id);
       toast.success(`'${existingSub.title}' 하위 페이지로 이동했습니다.`);
     } else {
-      const subId = `sub-${id}`;
-      (storeInstance as any).state.subcanvases = {
-        ...subcanvases,
-        [subId]: {
-          id: subId,
-          parentSubcanvasId: store.currentSubcanvasId ?? null,
-          title: nodeData.title || '하위 페이지',
-          nodeIds: [],
-        },
-      };
+      const subId = storeInstance.createSubcanvas(
+        nodeData.title || '하위 페이지',
+        store.currentSubcanvasId ?? null
+      );
       storeInstance.enterSubcanvas(subId);
       toast.success(`'${nodeData.title || '새 하위 페이지'}' 공간으로 진입했습니다.`);
     }

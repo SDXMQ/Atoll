@@ -333,6 +333,52 @@ export class AtollStore {
   }
 
   /**
+   * Creates a new subcanvas and links parent-child relationships.
+   */
+  createSubcanvas(title: string, parentSubcanvasId?: string | null): string {
+    const id = `subcanvas-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const parentId =
+      parentSubcanvasId !== undefined
+        ? parentSubcanvasId
+        : (this.state.currentSubcanvasId ?? null);
+
+    const subcanvases = { ...(this.state.subcanvases ?? {}) };
+    subcanvases[id] = {
+      id,
+      parentSubcanvasId: parentId,
+      title: title.trim() || '새 하위 페이지',
+      nodeIds: [],
+    };
+
+    this.state.subcanvases = subcanvases;
+    this.subcanvasParentMap.set(id, parentId);
+    this.notify();
+    return id;
+  }
+
+  /**
+   * Removes a subcanvas and exits if active.
+   */
+  removeSubcanvas(subcanvasId: string): void {
+    if (!this.state.subcanvases?.[subcanvasId]) return;
+
+    const parentId =
+      this.state.subcanvases[subcanvasId]?.parentSubcanvasId ??
+      this.subcanvasParentMap.get(subcanvasId) ??
+      null;
+
+    const nextSubcanvases = { ...this.state.subcanvases };
+    delete nextSubcanvases[subcanvasId];
+    this.state.subcanvases = nextSubcanvases;
+    this.subcanvasParentMap.delete(subcanvasId);
+
+    if (this.state.currentSubcanvasId === subcanvasId) {
+      this.state.currentSubcanvasId = parentId;
+    }
+    this.notify();
+  }
+
+  /**
    * Drills down into target subcanvas workspace.
    */
   enterSubcanvas(subcanvasId: string): void {
@@ -448,6 +494,48 @@ export class AtollStore {
       ...this.state.viewport,
       ...partial,
     };
+    this.notify();
+  }
+
+  /**
+   * Hydrates the store with persisted state.
+   */
+  hydrate(incomingState: Partial<AtollState>): void {
+    this.state = {
+      ...this.state,
+      ...incomingState,
+      nodes: incomingState.nodes ? { ...incomingState.nodes } : this.state.nodes,
+      edges: incomingState.edges ? { ...incomingState.edges } : this.state.edges,
+      stacks: incomingState.stacks ? { ...incomingState.stacks } : this.state.stacks,
+      vault: incomingState.vault ? [...incomingState.vault] : this.state.vault,
+      viewport: incomingState.viewport ? { ...incomingState.viewport } : this.state.viewport,
+      subcanvases: incomingState.subcanvases ? { ...incomingState.subcanvases } : this.state.subcanvases,
+    };
+
+    this.subcanvasParentMap.clear();
+    if (this.state.subcanvases) {
+      for (const [id, sub] of Object.entries(this.state.subcanvases)) {
+        this.subcanvasParentMap.set(id, sub.parentSubcanvasId);
+      }
+    }
+
+    this.notify();
+  }
+
+  /**
+   * Resets the store back to a clean blank state.
+   */
+  resetToDefault(): void {
+    this.state = {
+      currentSubcanvasId: null,
+      nodes: {},
+      edges: {},
+      stacks: {},
+      vault: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+      subcanvases: {},
+    };
+    this.subcanvasParentMap.clear();
     this.notify();
   }
 
