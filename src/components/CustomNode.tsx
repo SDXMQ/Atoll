@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { Handle, Position, NodeProps } from '@xyflow/react';
+import { Drawer } from 'vaul';
 import {
   FileText,
   Code2,
@@ -195,8 +196,8 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       return;
     }
 
-    // 단독 Enter: 바로 입력 컨펌 (저장 후 편집 종료)
-    if (e.key === 'Enter' && !e.shiftKey) {
+    // Ctrl + Enter 또는 Cmd + Enter: 저장 후 편집 종료
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       saveContent(content);
       setIsEditingContent(false);
@@ -983,17 +984,33 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       {/* Standard Text Note Block */}
       {(!nodeData.type || nodeData.type === 'memo') && (
         <div className="mt-1">
-          {isEditingContent ? (
-            <textarea
-              ref={contentTextareaRef}
-              value={content}
-              onChange={(e) => saveContent(e.target.value)}
-              onKeyDown={handleContentKeyDown}
-              onBlur={() => setIsEditingContent(false)}
-              rows={3}
-              placeholder="메모... (Enter: 저장, Shift+Enter: 줄바꿈)"
-              className="w-full p-2 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82] resize-y"
-            />
+          {/* PC 인라인 편집 모드 */}
+          {isEditingContent && typeof window !== 'undefined' && window.innerWidth >= 640 ? (
+            <div className="relative">
+              <textarea
+                ref={contentTextareaRef}
+                value={content}
+                onChange={(e) => saveContent(e.target.value)}
+                onKeyDown={handleContentKeyDown}
+                onBlur={() => setIsEditingContent(false)}
+                rows={3}
+                placeholder="메모를 입력하세요... (Enter: 줄바꿈, Ctrl+Enter: 저장)"
+                className="w-full p-2 pr-8 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82] resize-y"
+              />
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  saveContent(content);
+                  setIsEditingContent(false);
+                  toast.success('메모가 저장되었습니다.');
+                }}
+                className="absolute bottom-2 right-2 w-5 h-5 rounded-full bg-[#27374D] hover:bg-[#526D82] text-white flex items-center justify-center shadow-2xs transition-transform active:scale-90 cursor-pointer"
+                title="저장 완료 (Ctrl+Enter)"
+              >
+                <Check className="w-3 h-3 stroke-[2.5]" />
+              </button>
+            </div>
           ) : (
             <p
               onClick={handleContentClick}
@@ -1004,6 +1021,68 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 <span className="text-[#9DB2BF] italic">메모 입력...</span>
               )}
             </p>
+          )}
+
+          {/* 모바일 바텀 시트 (Drawer) 편집 모드 */}
+          {isEditingContent && typeof window !== 'undefined' && window.innerWidth < 640 && (
+            <Drawer.Root
+              open={isEditingContent}
+              onOpenChange={(open) => {
+                if (!open) {
+                  saveContent(content);
+                  setIsEditingContent(false);
+                }
+              }}
+            >
+              <Drawer.Portal>
+                <Drawer.Overlay className="fixed inset-0 bg-[#27374D]/35 backdrop-blur-xs z-[500]" />
+                <Drawer.Content className="bg-white flex flex-col rounded-t-2xl fixed bottom-0 left-0 right-0 z-[510] max-h-[85dvh] h-[60dvh] outline-none border-t border-[#DDE6ED] shadow-2xl">
+                  {/* 드래그 핸들 */}
+                  <div className="mx-auto w-10 h-1 rounded-full bg-[#DDE6ED] my-2.5 shrink-0" />
+
+                  <div className="px-4 pb-4 flex-1 flex flex-col w-full overflow-hidden">
+                    {/* 상단 헤더: 라벨 + 우측 원형 체크 버튼 */}
+                    <div className="flex items-center justify-between gap-3 mb-2.5 shrink-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <div className="w-5 h-5 rounded-[3px] bg-[#DDE6ED] flex items-center justify-center text-[#27374D] shrink-0">
+                          <FileText className="w-3 h-3" />
+                        </div>
+                        <h4 className="text-xs font-semibold text-[#27374D] truncate">
+                          {nodeData.title || '메모 편집'}
+                        </h4>
+                      </div>
+
+                      {/* 요청하신 우측 원형 체크 버튼 */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          saveContent(content);
+                          setIsEditingContent(false);
+                          toast.success('메모가 저장되었습니다.');
+                        }}
+                        className="w-8 h-8 rounded-full bg-[#27374D] hover:bg-[#526D82] text-white flex items-center justify-center shadow-sm active:scale-90 transition-transform shrink-0 cursor-pointer"
+                        title="작성 완료"
+                        aria-label="작성 완료"
+                      >
+                        <Check className="w-4 h-4 stroke-[2.5]" />
+                      </button>
+                    </div>
+
+                    {/* 모바일 텍스트에리어: 엔터키로 편하게 줄바꿈 가능 */}
+                    <textarea
+                      autoFocus
+                      value={content}
+                      onChange={(e) => {
+                        setContent(e.target.value);
+                        saveContent(e.target.value);
+                      }}
+                      placeholder="어떤 생각이든 자유롭게 적어보세요... (Enter로 줄바꿈)"
+                      className="flex-1 w-full p-3 text-sm text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-xl outline-none focus:border-[#526D82] resize-none leading-relaxed"
+                    />
+                  </div>
+                </Drawer.Content>
+              </Drawer.Portal>
+            </Drawer.Root>
           )}
         </div>
       )}
