@@ -4,6 +4,7 @@ import { TopNavbar } from './components/TopNavbar';
 import { QuickCaptureBar } from './components/QuickCaptureBar';
 import { BalloonVault } from './components/BalloonVault';
 import { LandingCapture } from './components/LandingCapture';
+import { MobileFAB } from './components/MobileFAB';
 import { Toaster } from 'sonner';
 
 export default function App() {
@@ -31,6 +32,7 @@ export default function App() {
             onOpenChange={setQuickCaptureOpen}
           />
           <BalloonVault />
+          <MobileFAB />
         </>
       )}
 
