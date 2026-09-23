@@ -153,17 +153,17 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
       </header>
 
       {/* Main Centered Section (ChatGPT Style Visual Center) */}
-      <main className="w-full max-w-2xl mx-auto flex flex-col items-center justify-center px-4 -mt-6 sm:-mt-10">
+      <main className="w-full max-w-2xl mx-auto flex flex-col items-center justify-center px-4 -mt-6 sm:-mt-10 max-h-[85vh] overflow-y-auto">
         {/* Atoll Hero Typography - Enlarged */}
-        <h1 className="text-5xl sm:text-6xl md:text-9xl font-mono font-bold tracking-tight text-[#27374D] mb-2.5 text-center select-none">
+        <h1 className="text-5xl sm:text-6xl md:text-9xl font-mono font-bold tracking-tight text-[#27374D] mb-2.5 text-center select-none shrink-0">
           Atoll
         </h1>
-        <p className="text-sm sm:text-base text-[#526D82] text-center mb-8 sm:mb-10 font-sans">
+        <p className="text-sm sm:text-base text-[#526D82] text-center mb-8 sm:mb-10 font-sans shrink-0">
           어떤 생각이든 자유롭게 기록하고 연결하세요
         </p>
 
-        {/* Rounded Input Capsule Box (1줄일 땐 타원, 확장 시 각이 조정된 사각형) */}
-        <div className="w-full bg-white rounded-[28px] border border-[#DDE6ED] shadow-sm hover:shadow focus-within:shadow-md focus-within:border-[#526D82] transition-all px-3.5 sm:px-5 py-2.5 sm:py-3 flex flex-col gap-2">
+        {/* Rounded Input Capsule Box */}
+        <div className="w-full bg-white rounded-[28px] border border-[#DDE6ED] shadow-sm hover:shadow focus-within:shadow-md focus-within:border-[#526D82] transition-all px-3.5 sm:px-5 py-2.5 sm:py-3 flex flex-col gap-2 shrink-0">
           {/* Attached Media Section */}
           {attachedMedia && (
             <div className="flex items-center gap-2 px-3 py-2 bg-[#F8FAFC] border border-[#DDE6ED] rounded-xl text-xs sm:text-sm">
@@ -281,8 +281,8 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
           </div>
         </div>
 
-        {/* Keyboard shortcut guide (아래로 충분히 띄움) */}
-        <div className="flex items-center gap-1.5 mt-8 sm:mt-9 text-xs text-[#9DB2BF] font-mono select-none">
+        {/* Keyboard shortcut guide */}
+        <div className="hidden sm:flex items-center gap-1.5 mt-8 sm:mt-9 text-xs text-[#9DB2BF] font-mono select-none shrink-0">
           <Kbd className="px-1.5 py-0.5 text-[11px]">Enter</Kbd>
           <span>새 블럭 생성</span>
           <span className="mx-1">•</span>

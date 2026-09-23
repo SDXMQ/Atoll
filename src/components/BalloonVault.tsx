@@ -106,7 +106,7 @@ export function BalloonVault() {
 
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 bg-[#27374D]/30 backdrop-blur-xs z-[500]" />
-        <Drawer.Content className="bg-white flex flex-col rounded-t-[4px] h-[60vh] max-h-[600px] fixed bottom-0 left-0 right-0 z-[510] outline-none border-t border-[#DDE6ED] shadow-xl">
+        <Drawer.Content className="bg-white flex flex-col rounded-t-[4px] h-[50dvh] sm:h-[60vh] max-h-[600px] fixed bottom-0 left-0 right-0 z-[510] outline-none border-t border-[#DDE6ED] shadow-xl">
           {/* Grab Handle */}
           <div className="mx-auto w-10 h-1 rounded-full bg-[#DDE6ED] my-2.5" />
 
@@ -125,7 +125,7 @@ export function BalloonVault() {
 
             {/* Controls Bar: Search & Filter Tabs */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-3">
-              <div className="relative flex-1 max-w-sm">
+              <div className="relative flex-1 max-w-sm shrink-0">
                 <Search className="w-3.5 h-3.5 text-[#9DB2BF] absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <Input
                   value={searchQuery}
@@ -135,8 +135,8 @@ export function BalloonVault() {
                 />
               </div>
 
-              <Tabs value={activeTab} onValueChange={setActiveTab}>
-                <TabsList className="h-9">
+              <Tabs value={activeTab} onValueChange={setActiveTab} className="overflow-x-auto scrollbar-hide">
+                <TabsList className="h-9 w-max">
                   <TabsTrigger value="all">전체</TabsTrigger>
                   <TabsTrigger value="memo">메모</TabsTrigger>
                   <TabsTrigger value="image">이미지</TabsTrigger>
