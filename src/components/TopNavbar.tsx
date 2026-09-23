@@ -140,7 +140,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
           </div>
 
           {/* Breadcrumb Hierarchy */}
-          <div className="flex items-center gap-1 text-xs text-[#526D82]">
+          <div className="hidden sm:flex items-center gap-1 text-xs text-[#526D82] overflow-x-auto max-w-[40vw] scrollbar-hide">
             <button
               onClick={() => handleNavigateToBreadcrumb(null)}
               className={`flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors ${
@@ -200,7 +200,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
           </Button>
 
           {/* Quick Node Creation Buttons */}
-          <div className="flex items-center gap-0.5 bg-[#DDE6ED]/40 p-0.5 rounded-[2px] border border-[#DDE6ED]">
+          <div className="hidden sm:flex items-center gap-0.5 bg-[#DDE6ED]/40 p-0.5 rounded-[2px] border border-[#DDE6ED]">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -285,7 +285,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => setShortcutsOpen(true)}
-                className="text-[#526D82] hover:text-[#27374D]"
+                className="hidden sm:inline-flex text-[#526D82] hover:text-[#27374D]"
               >
                 <HelpCircle className="w-3.5 h-3.5" />
               </Button>
