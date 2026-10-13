@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { getCurrentViewportCenter } from '../utils/canvasViewport';
+import { generateId } from '../utils/id';
 import { toast } from 'sonner';
 import { Kbd } from './ui/kbd';
 
@@ -45,6 +46,18 @@ export function QuickCaptureBar({
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
+        // Prevent interrupting user typing in input, textarea, or contentEditable
+        const active = document.activeElement;
+        const isEditing =
+          active &&
+          (active.tagName === 'INPUT' ||
+            active.tagName === 'TEXTAREA' ||
+            (active as HTMLElement).isContentEditable);
+
+        if (!open && isEditing) {
+          return;
+        }
+
         e.preventDefault();
         setOpen((prev) => !prev);
       } else if (e.key === 'Escape') {
@@ -57,25 +70,52 @@ export function QuickCaptureBar({
   }, [open, isControlled]);
 
   const handleCapture = (forcedType?: CaptureType, forcedTitle?: string) => {
-    const titleToUse = (forcedTitle || inputValue).trim();
-    if (!titleToUse) return;
+    const rawInput = (forcedTitle || inputValue).trim();
+    if (!rawInput) return;
 
-    const typeToUse = forcedType || selectedType;
-    const { x, y } = getCurrentViewportCenter(30);
+    let typeToUse = forcedType || selectedType;
+    let finalTitle = rawInput;
+    let mediaUrl: string | undefined = undefined;
+
+    const isUrl = /^https?:\/\//i.test(rawInput) || rawInput.startsWith('data:') || rawInput.startsWith('blob:');
+
+    if (typeToUse !== 'memo') {
+      if (isUrl) {
+        mediaUrl = rawInput;
+        finalTitle =
+          typeToUse === 'image'
+            ? '이미지 레퍼런스'
+            : typeToUse === 'video'
+            ? '영상 레퍼런스'
+            : '문서 레퍼런스';
+      } else {
+        // Fall back gracefully to memo block to avoid creating empty media card without URL
+        typeToUse = 'memo';
+      }
+    }
+
+    const { x, y } = getCurrentViewportCenter(20);
 
     store.addNode({
-      id: `block-${Date.now()}`,
+      id: generateId('block'),
       type: typeToUse as any,
       x,
       y,
       width: typeToUse === 'memo' ? 260 : 300,
       height: typeToUse === 'memo' ? 140 : 200,
-      title: titleToUse,
-      content: '',
+      title: finalTitle,
+      content: mediaUrl || '',
+      metadata: mediaUrl
+        ? {
+            mediaType: typeToUse,
+            mediaUrl,
+          }
+        : undefined,
+      subcanvasId: store.getState().currentSubcanvasId ?? undefined,
     });
 
     setInputValue('');
-    toast.success(`'${titleToUse}' 블럭이 추가되었습니다!`);
+    toast.success(`'${finalTitle}' 블럭이 추가되었습니다!`);
     setOpen(false);
   };
 

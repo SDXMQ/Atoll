@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { getCurrentViewportCenter } from "../utils/canvasViewport";
+import { generateId } from "../utils/id";
 import { toast } from "sonner";
 
 interface LandingCaptureProps {
@@ -95,7 +96,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
     }
 
     store.addNode({
-      id: `block-${Date.now()}`,
+      id: generateId('block'),
       type: nodeType,
       x: centerX + (Math.random() * 40 - 20),
       y: centerY + (Math.random() * 40 - 20),

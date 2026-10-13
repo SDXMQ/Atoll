@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Plus, FileText, Code2, Eye } from 'lucide-react';
 import { useAtollStoreInstance } from '../hooks/useAtollStore';
 import { getCurrentViewportCenter } from '../utils/canvasViewport';
+import { generateId } from '../utils/id';
 import { toast } from 'sonner';
 
 export function MobileFAB() {
@@ -24,7 +25,7 @@ export function MobileFAB() {
         : '';
 
     storeInstance.addNode({
-      id: `block-${Date.now()}`,
+      id: generateId('block'),
       type,
       x,
       y,
@@ -32,6 +33,7 @@ export function MobileFAB() {
       height: type === 'code' ? 200 : 120,
       title: defaultTitle,
       content: defaultContent,
+      subcanvasId: storeInstance.getState().currentSubcanvasId ?? undefined,
     });
 
     toast.success(`${defaultTitle} 블럭이 생성되었습니다.`);

@@ -18,6 +18,7 @@ import { Separator } from './ui/separator';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from './ui/tooltip';
 import { ShortcutsModal } from './ShortcutsModal';
 import { getCurrentViewportCenter } from '../utils/canvasViewport';
+import { generateId } from '../utils/id';
 import { toast } from 'sonner';
 
 interface TopNavbarProps {
@@ -31,10 +32,11 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
   const storageStatus = useStorageStatus();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
-  const activeNodesCount = Object.keys(store.nodes || {}).length;
-
   // Breadcrumb hierarchy calculation
   const currentSubId = store.currentSubcanvasId;
+  const activeNodesCount = Object.values(store.nodes || {}).filter(
+    (n) => (n.subcanvasId ?? null) === (currentSubId ?? null)
+  ).length;
   const subcanvases = store.subcanvases || {};
 
   const breadcrumbs = [];
@@ -82,7 +84,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
         : '';
 
     storeInstance.addNode({
-      id: `block-${Date.now()}`,
+      id: generateId('block'),
       type,
       x,
       y,
@@ -90,6 +92,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
       height: type === 'code' ? 200 : 120,
       title: defaultTitle,
       content: defaultContent,
+      subcanvasId: currentSubId ?? undefined,
     });
 
     toast.success(`${defaultTitle} 블럭이 생성되었습니다.`);
@@ -189,11 +192,11 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
 
         {/* Toolkit & Quick Actions */}
         <div className="flex items-center gap-1">
-          {/* Landing Capture Button */}
+          {/* Quick Capture Trigger Button */}
           <Button
             variant="default"
             size="sm"
-            onClick={onOpenLanding}
+            onClick={onOpenQuickCapture}
             className="h-7 px-2 text-xs text-[#27374D] font-medium rounded-[2px]"
           >
             <PlusCircle className="w-3.5 h-3.5 mr-1 text-[#526D82]" />

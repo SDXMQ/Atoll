@@ -21,6 +21,7 @@ import { RemovableEdge } from './RemovableEdge';
 import { calculate4WayCenterSnap, areRectsDocked, rerouteEdgesOnDock, Rect } from '../math/docking';
 import { PortPosition } from '../state/types';
 import { setGlobalFlowInstance } from '../utils/canvasViewport';
+import { generateId } from '../utils/id';
 import { Map as MapIcon, X } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -69,11 +70,19 @@ export function AtollCanvas() {
 
   // Viewport caching per subcanvas to preserve viewpoint upon return
   const reactFlowInstance = useRef<ReactFlowInstance | null>(null);
-  const viewportCache = useRef<Record<string, Viewport>>({});
+  const viewportCache = useRef<Record<string, Viewport>>((() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('atoll_viewport_cache');
+        if (raw) return JSON.parse(raw);
+      } catch {}
+    }
+    return {};
+  })());
   const prevSubcanvasId = useRef<string | null>(null);
 
   // Click timing tracking for double-click disconnect drag vs single-click cluster drag
-  const clickHistory = useRef<{ id: string; time: number }>({ id: '', time: 0 });
+  const clickHistory = useRef<{ id: string; count: number; time: number }>({ id: '', count: 0, time: 0 });
   const isClusterDrag = useRef(true);
   const dragStartPos = useRef<{ x: number; y: number } | null>(null);
   const clusterNodes = useRef<Map<string, { x: number; y: number }>>(new Map());
@@ -98,8 +107,8 @@ export function AtollCanvas() {
   // Initialize Canvas with Default Blocks only on first visit (no persisted data)
   useEffect(() => {
     if (!hasPersistedData && Object.keys(store.nodes).length === 0) {
-      const rootId = `block-${Date.now()}`;
-      const childId = `block-${Date.now() + 1}`;
+      const rootId = generateId('block');
+      const childId = generateId('block');
 
       storeInstance.addNode({
         id: rootId,
@@ -124,7 +133,7 @@ export function AtollCanvas() {
       });
 
       storeInstance.addEdge({
-        id: `edge-${Date.now()}`,
+        id: generateId('edge'),
         sourceNodeId: rootId,
         sourcePort: 'right',
         targetNodeId: childId,
@@ -189,9 +198,15 @@ export function AtollCanvas() {
     }
   }, [store, setNodes, setEdges]);
 
-  // Click handler to accurately register click timestamp for double-click drag
+  // Click handler to accurately register click count for double-click drag
   const onNodeClick = useCallback((_: any, node: Node) => {
-    clickHistory.current = { id: node.id, time: Date.now() };
+    const now = Date.now();
+    if (clickHistory.current.id === node.id && now - clickHistory.current.time < 400) {
+      clickHistory.current.count += 1;
+    } else {
+      clickHistory.current = { id: node.id, count: 1, time: now };
+    }
+    clickHistory.current.time = now;
   }, []);
 
   // Track single-click cluster drag vs double-click disconnect drag on start
@@ -199,13 +214,15 @@ export function AtollCanvas() {
     (_: any, draggedNode: Node) => {
       const now = Date.now();
       const wasDouble =
-        clickHistory.current.id === draggedNode.id && now - clickHistory.current.time < 500;
+        clickHistory.current.id === draggedNode.id &&
+        clickHistory.current.count >= 2 &&
+        now - clickHistory.current.time < 500;
 
       // 역할 교체: 기본 싱글클릭 드래그는 스냅된 덩어리를 함께 이동시키고,
       // 더블클릭 드래그는 스냅을 분리하여 블럭을 단독으로 떼어냄!
       const shouldMoveCluster = !wasDouble;
       isClusterDrag.current = shouldMoveCluster;
-      clickHistory.current = { id: draggedNode.id, time: now };
+      clickHistory.current = { id: '', count: 0, time: 0 };
 
       // 글로벌 드래그 타임스탬프 갱신 (더블클릭 세부메뉴 오작동 방지)
       if (typeof window !== 'undefined') {
@@ -295,6 +312,8 @@ export function AtollCanvas() {
 
       // 2. Snap preview detection with static nodes outside the current moving group
       const dragRect = getNodeRect(draggedNode);
+      const currentZoom = reactFlowInstance.current?.getViewport().zoom || 1;
+      const dynamicThreshold = Math.max(16, 42 / currentZoom);
 
       let candidate: {
         x: number;
@@ -305,6 +324,7 @@ export function AtollCanvas() {
         sourceHandle?: PortPosition;
         targetHandle?: PortPosition;
       } | null = null;
+      let minDistanceSq = Infinity;
 
       for (const otherNode of nodes) {
         // Do not snap to nodes that are currently being dragged
@@ -322,35 +342,44 @@ export function AtollCanvas() {
 
         const targetRect = getNodeRect(otherNode);
 
-        const snap = calculate4WayCenterSnap(dragRect, targetRect, 42);
+        const snap = calculate4WayCenterSnap(dragRect, targetRect, dynamicThreshold);
         if (snap.isSnapped) {
-          let sourcePort: PortPosition = 'left';
-          let targetPort: PortPosition = 'right';
+          const dragCenterX = dragRect.x + dragRect.width / 2;
+          const dragCenterY = dragRect.y + dragRect.height / 2;
+          const targetCenterX = targetRect.x + targetRect.width / 2;
+          const targetCenterY = targetRect.y + targetRect.height / 2;
+          const distSq = (dragCenterX - targetCenterX) ** 2 + (dragCenterY - targetCenterY) ** 2;
 
-          if (snap.side === 'right') {
-            sourcePort = 'left';
-            targetPort = 'right';
-          } else if (snap.side === 'left') {
-            sourcePort = 'right';
-            targetPort = 'left';
-          } else if (snap.side === 'bottom') {
-            sourcePort = 'top';
-            targetPort = 'bottom';
-          } else if (snap.side === 'top') {
-            sourcePort = 'bottom';
-            targetPort = 'top';
+          if (distSq < minDistanceSq) {
+            minDistanceSq = distSq;
+
+            let sourcePort: PortPosition = 'left';
+            let targetPort: PortPosition = 'right';
+
+            if (snap.side === 'right') {
+              sourcePort = 'left';
+              targetPort = 'right';
+            } else if (snap.side === 'left') {
+              sourcePort = 'right';
+              targetPort = 'left';
+            } else if (snap.side === 'bottom') {
+              sourcePort = 'top';
+              targetPort = 'bottom';
+            } else if (snap.side === 'top') {
+              sourcePort = 'bottom';
+              targetPort = 'top';
+            }
+
+            candidate = {
+              x: snap.snappedX,
+              y: snap.snappedY,
+              width: dragRect.width,
+              height: dragRect.height,
+              targetNodeId: otherNode.id,
+              sourceHandle: sourcePort,
+              targetHandle: targetPort,
+            };
           }
-
-          candidate = {
-            x: snap.snappedX,
-            y: snap.snappedY,
-            width: dragRect.width,
-            height: dragRect.height,
-            targetNodeId: otherNode.id,
-            sourceHandle: sourcePort,
-            targetHandle: targetPort,
-          };
-          break;
         }
       }
 
@@ -440,7 +469,7 @@ export function AtollCanvas() {
       dragStartPos.current = null;
       clusterNodes.current.clear();
       isClusterDrag.current = true;
-      clickHistory.current = { id: '', time: 0 };
+      clickHistory.current = { id: '', count: 0, time: 0 };
     },
     [snapPreview, store.nodes, store.edges, storeInstance]
   );
@@ -449,7 +478,7 @@ export function AtollCanvas() {
     (connection: Connection) => {
       // Add edge to AtollStore
       storeInstance.addEdge({
-        id: `edge-${Date.now()}`,
+        id: generateId('edge'),
         sourceNodeId: connection.source,
         sourcePort: connection.sourceHandle as any,
         targetNodeId: connection.target,
@@ -460,9 +489,34 @@ export function AtollCanvas() {
     [storeInstance, store.currentSubcanvasId]
   );
 
-  // Handle keyboard Delete / Backspace edge removal
+  // Handle keyboard Delete / Backspace node & edge removal with store sync
   const onDelete = useCallback(
-    ({ edges: deletedEdges }: { edges: Edge[] }) => {
+    ({ nodes: deletedNodes, edges: deletedEdges }: { nodes?: Node[]; edges?: Edge[] }) => {
+      if (deletedNodes) {
+        for (const n of deletedNodes) {
+          storeInstance.removeNode(n.id);
+        }
+      }
+      if (deletedEdges) {
+        for (const e of deletedEdges) {
+          storeInstance.removeEdge(e.id);
+        }
+      }
+    },
+    [storeInstance]
+  );
+
+  const onNodesDelete = useCallback(
+    (deletedNodes: Node[]) => {
+      for (const n of deletedNodes) {
+        storeInstance.removeNode(n.id);
+      }
+    },
+    [storeInstance]
+  );
+
+  const onEdgesDelete = useCallback(
+    (deletedEdges: Edge[]) => {
       for (const e of deletedEdges) {
         storeInstance.removeEdge(e.id);
       }
@@ -485,6 +539,8 @@ export function AtollCanvas() {
         onNodeDragStop={onNodeDragStop}
         onConnect={onConnect}
         onDelete={onDelete}
+        onNodesDelete={onNodesDelete}
+        onEdgesDelete={onEdgesDelete}
         deleteKeyCode={['Backspace', 'Delete']}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
@@ -500,6 +556,12 @@ export function AtollCanvas() {
           const cached = viewportCache.current[currentKey];
           if (cached) {
             instance.setViewport(cached);
+          } else if (
+            currentKey === '__root__' &&
+            store.viewport &&
+            (store.viewport.x !== 0 || store.viewport.y !== 0 || store.viewport.zoom !== 1)
+          ) {
+            instance.setViewport(store.viewport);
           } else {
             instance.fitView({ padding: 0.25 });
           }
@@ -507,6 +569,14 @@ export function AtollCanvas() {
         onMoveEnd={(_, viewport) => {
           const currentKey = store.currentSubcanvasId ?? '__root__';
           viewportCache.current[currentKey] = viewport;
+          if (typeof window !== 'undefined') {
+            try {
+              localStorage.setItem('atoll_viewport_cache', JSON.stringify(viewportCache.current));
+            } catch {}
+          }
+          if (currentKey === '__root__') {
+            storeInstance.setViewport(viewport);
+          }
         }}
         snapToGrid={false}
         fitView={false}

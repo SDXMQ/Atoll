@@ -16,24 +16,22 @@ export default function App() {
       className="w-screen h-dvh relative overflow-hidden text-[#27374D] bg-[#F8FAFC] font-sans select-none"
       data-vaul-drawer-wrapper=""
     >
+      {/* 2 & 3. Idea Canvas & Subpage View */}
+      <TopNavbar
+        onOpenQuickCapture={() => setQuickCaptureOpen(true)}
+        onOpenLanding={() => setShowLanding(true)}
+      />
+      <AtollCanvas />
+      <QuickCaptureBar
+        open={quickCaptureOpen}
+        onOpenChange={setQuickCaptureOpen}
+      />
+      <BalloonVault />
+      <MobileFAB />
+
       {/* 1. Initial Thought Capture Landing View */}
-      {showLanding ? (
+      {showLanding && (
         <LandingCapture onDismiss={() => setShowLanding(false)} />
-      ) : (
-        <>
-          {/* 2 & 3. Idea Canvas & Subpage View */}
-          <TopNavbar
-            onOpenQuickCapture={() => setQuickCaptureOpen(true)}
-            onOpenLanding={() => setShowLanding(true)}
-          />
-          <AtollCanvas />
-          <QuickCaptureBar
-            open={quickCaptureOpen}
-            onOpenChange={setQuickCaptureOpen}
-          />
-          <BalloonVault />
-          <MobileFAB />
-        </>
       )}
 
       <Toaster

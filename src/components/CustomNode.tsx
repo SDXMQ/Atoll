@@ -25,6 +25,7 @@ import {
 import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { AtollNode, PortPosition } from '../state/types';
 import { areRectsDocked, Rect } from '../math/docking';
+import { generateId } from '../utils/id';
 import { runCodeSandbox, ExecutionResult } from '../sandbox/runner';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
@@ -38,19 +39,42 @@ import {
 } from './ui/dropdown-menu';
 import { toast } from 'sonner';
 
+function formatSandboxOutput(val: unknown): string {
+  if (val === undefined) return 'undefined';
+  if (typeof val === 'bigint') return `${val.toString()}n`;
+  if (typeof val === 'string') return `"${val}"`;
+  try {
+    return JSON.stringify(val, (_, v) => (typeof v === 'bigint' ? `${v.toString()}n` : v));
+  } catch {
+    return String(val);
+  }
+}
+
 export function CustomNode({ id, data, selected }: NodeProps) {
   const store = useAtollStore();
   const storeInstance = useAtollStoreInstance();
   const nodeData = data as unknown as AtollNode;
+  const targetNode =
+    nodeData.isSymbolicLink && nodeData.symbolicTargetId
+      ? store.nodes[nodeData.symbolicTargetId]
+      : null;
+  const effectiveTitle =
+    nodeData.isSymbolicLink && targetNode?.title !== undefined
+      ? targetNode.title
+      : nodeData.title || '';
+  const effectiveContent =
+    nodeData.isSymbolicLink && targetNode?.content !== undefined
+      ? targetNode.content
+      : nodeData.content || '';
 
   // Title edit state
   const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const [title, setTitle] = useState(nodeData.title || '');
+  const [title, setTitle] = useState(effectiveTitle);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   // Content edit state
   const [isEditingContent, setIsEditingContent] = useState(false);
-  const [content, setContent] = useState(nodeData.content || '');
+  const [content, setContent] = useState(effectiveContent);
   const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Click timing debounce ref (단일 클릭 편집 vs 더블클릭 세부페이지 이동 분기)
@@ -72,26 +96,51 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
   // Check if this block is physically docked/touching another block on the canvas
   const isDocked = useMemo(() => {
+    let currentW = nodeData.width || 260;
+    let currentH = nodeData.height || 140;
+
+    if (typeof document !== 'undefined') {
+      const el =
+        (cardRef.current?.closest('.react-flow__node') as HTMLElement | null) ||
+        (document.querySelector(`.react-flow__node[data-id="${id}"]`) as HTMLElement | null);
+      if (el) {
+        currentW = el.offsetWidth || currentW;
+        currentH = el.offsetHeight || currentH;
+      }
+    }
+
     const currRect: Rect = {
       x: nodeData.x || 0,
       y: nodeData.y || 0,
-      width: nodeData.width || 260,
-      height: nodeData.height || 140,
+      width: currentW,
+      height: currentH,
     };
+
     for (const other of Object.values(store.nodes)) {
       if (other.id === id || (other.subcanvasId ?? null) !== (nodeData.subcanvasId ?? null)) continue;
+
+      let otherW = other.width || 260;
+      let otherH = other.height || 140;
+      if (typeof document !== 'undefined') {
+        const otherEl = document.querySelector(`.react-flow__node[data-id="${other.id}"]`) as HTMLElement | null;
+        if (otherEl) {
+          otherW = otherEl.offsetWidth || otherW;
+          otherH = otherEl.offsetHeight || otherH;
+        }
+      }
+
       const otherRect: Rect = {
         x: other.x || 0,
         y: other.y || 0,
-        width: other.width || 260,
-        height: other.height || 140,
+        width: otherW,
+        height: otherH,
       };
       if (areRectsDocked(currRect, otherRect, 6)) {
         return true;
       }
     }
     return false;
-  }, [store.nodes, id, nodeData.x, nodeData.y, nodeData.width, nodeData.height, nodeData.subcanvasId]);
+  }, [store.nodes, id, nodeData.x, nodeData.y, nodeData.width, nodeData.height, nodeData.subcanvasId, content, title]);
 
   const handleSeparateSnap = (e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -105,15 +154,15 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   };
 
   useEffect(() => {
-    setTitle(nodeData.title || '');
-  }, [nodeData.title]);
+    setTitle(effectiveTitle);
+  }, [effectiveTitle]);
 
   useEffect(() => {
-    setContent(nodeData.content || '');
+    setContent(effectiveContent);
     if (nodeData.metadata?.mediaUrl) {
       setMediaUrl(nodeData.metadata.mediaUrl as string);
     }
-  }, [nodeData.content, nodeData.metadata]);
+  }, [effectiveContent, nodeData.metadata]);
 
   useEffect(() => {
     if (isEditingTitle && titleInputRef.current) {
@@ -143,6 +192,8 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     const targetTitle = overrideTitle !== undefined ? overrideTitle : title;
     if (targetTitle.trim() !== nodeData.title) {
       const newTitle = targetTitle.trim() || '제목 없는 블럭';
+      const rootTargetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
+
       storeInstance.addNode({
         ...nodeData,
         id,
@@ -156,6 +207,25 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           storeInstance.addNode({ ...target, title: newTitle });
         }
       }
+
+      // Synchronize all other symbolic links referencing rootTargetId
+      for (const other of Object.values(store.nodes)) {
+        if (other.id !== id && other.isSymbolicLink && other.symbolicTargetId === rootTargetId) {
+          storeInstance.addNode({ ...other, title: newTitle });
+        }
+      }
+
+      // If this block is linked to a subcanvas, keep subcanvas title synchronized
+      const childSubId = (nodeData.metadata?.childSubcanvasId as string) || `subcanvas-for-${id}`;
+      if (store.subcanvases?.[childSubId]) {
+        const sub = store.subcanvases[childSubId];
+        (storeInstance as any).state.subcanvases[childSubId] = {
+          ...sub,
+          title: newTitle,
+        };
+        (storeInstance as any).notify();
+      }
+
       toast.success('제목이 수정되었습니다.');
     }
   };
@@ -278,6 +348,8 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
   const saveContent = (newContent: string) => {
     setContent(newContent);
+    const rootTargetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
+
     storeInstance.addNode({
       ...nodeData,
       id,
@@ -288,6 +360,12 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       const target = store.nodes[nodeData.symbolicTargetId];
       if (target) {
         storeInstance.addNode({ ...target, content: newContent });
+      }
+    }
+
+    for (const other of Object.values(store.nodes)) {
+      if (other.id !== id && other.isSymbolicLink && other.symbolicTargetId === rootTargetId) {
+        storeInstance.addNode({ ...other, content: newContent });
       }
     }
   };
@@ -337,19 +415,19 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
     if (direction === 'right') {
       nextX = nodeData.x + currentWidth;
-      nextY = nodeData.y;
+      nextY = nodeData.y + (currentHeight - newBlockHeight) / 2;
     } else if (direction === 'left') {
       nextX = nodeData.x - newBlockWidth;
-      nextY = nodeData.y;
+      nextY = nodeData.y + (currentHeight - newBlockHeight) / 2;
     } else if (direction === 'bottom') {
-      nextX = nodeData.x;
+      nextX = nodeData.x + (currentWidth - newBlockWidth) / 2;
       nextY = nodeData.y + currentHeight;
     } else if (direction === 'top') {
-      nextX = nodeData.x;
+      nextX = nodeData.x + (currentWidth - newBlockWidth) / 2;
       nextY = nodeData.y - newBlockHeight;
     }
 
-    const newNodeId = `block-${Date.now()}`;
+    const newNodeId = generateId('block');
     const newTitle = `연관: ${nodeData.title || '아이디어'}`;
 
     // 딱 맞닿는 합체(스냅) 블럭 생성 (중간 와이어 없이 완벽 0px 틈새 도킹)
@@ -384,7 +462,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   // Create Symbolic Link (current canvas)
   const handleCreateSymbolicLink = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    const linkId = `symlink-${Date.now()}`;
+    const linkId = generateId('symlink');
     const targetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
 
     storeInstance.addNode({
@@ -417,7 +495,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     const destSubId = num === 0 ? null : subList[num - 1]?.id ?? null;
     const destName = num === 0 ? '메인 페이지' : subList[num - 1]?.title || '하위 페이지';
 
-    const linkId = `symlink-${Date.now()}`;
+    const linkId = generateId('symlink');
     const targetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
 
     storeInstance.addNode({
@@ -438,20 +516,40 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   const handleEnterSubpage = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     const subcanvases = store.subcanvases || {};
-    const existingSub = Object.values(subcanvases).find(
-      (s) => s.id === `sub-${id}` || s.title === nodeData.title
-    );
 
-    if (existingSub) {
-      storeInstance.enterSubcanvas(existingSub.id);
-      toast.success(`'${existingSub.title}' 하위 페이지로 이동했습니다.`);
+    // 1. Check explicitly linked childSubcanvasId in metadata
+    let linkedSubId = nodeData.metadata?.childSubcanvasId as string | undefined;
+
+    // 2. Fallback check by deterministic subcanvas ID
+    if (!linkedSubId || !subcanvases[linkedSubId]) {
+      const deterministicSubId = `subcanvas-${id}`;
+      if (subcanvases[deterministicSubId]) {
+        linkedSubId = deterministicSubId;
+      }
+    }
+
+    if (linkedSubId && subcanvases[linkedSubId]) {
+      storeInstance.enterSubcanvas(linkedSubId);
+      toast.success(`'${subcanvases[linkedSubId].title}' 하위 페이지로 이동했습니다.`);
     } else {
-      const subId = storeInstance.createSubcanvas(
-        nodeData.title || '하위 페이지',
+      const subTitle = nodeData.title || '하위 페이지';
+      const createdId = storeInstance.createSubcanvas(
+        subTitle,
         store.currentSubcanvasId ?? null
       );
-      storeInstance.enterSubcanvas(subId);
-      toast.success(`'${nodeData.title || '새 하위 페이지'}' 공간으로 진입했습니다.`);
+
+      // Persist childSubcanvasId in node metadata
+      storeInstance.addNode({
+        ...nodeData,
+        id,
+        metadata: {
+          ...nodeData.metadata,
+          childSubcanvasId: createdId,
+        },
+      });
+
+      storeInstance.enterSubcanvas(createdId);
+      toast.success(`'${subTitle}' 공간으로 진입했습니다.`);
     }
   };
 
@@ -511,7 +609,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
   const handleDuplicate = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    const newId = `block-${Date.now()}`;
+    const newId = generateId('block');
     storeInstance.addNode({
       ...nodeData,
       id: newId,
@@ -790,7 +888,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={handleTitleKeyDown}
               onBlur={() => saveTitle()}
-              className="w-full bg-[#F8FAFC] border border-[#27374D] rounded-[2px] px-2 py-0.5 text-xs text-[#27374D] outline-none font-medium"
+              className="nodrag nopan w-full bg-[#F8FAFC] border border-[#27374D] rounded-[2px] px-2 py-0.5 text-xs text-[#27374D] outline-none font-medium cursor-text"
             />
             <button
               onClick={() => saveTitle()}
@@ -804,7 +902,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           <h4
             onClick={handleTitleClick}
             title="클릭하여 제목 수정 (더블클릭: 세부페이지)"
-            className="text-[#27374D] text-xs font-semibold leading-snug break-words whitespace-pre-wrap cursor-text hover:text-[#526D82] transition-colors"
+            className="nodrag text-[#27374D] text-xs font-semibold leading-snug break-words whitespace-pre-wrap cursor-text hover:text-[#526D82] transition-colors select-text"
           >
             {nodeData.title || '새로운 아이디어'}
           </h4>
@@ -881,7 +979,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 value={mediaUrl}
                 onChange={(e) => setMediaUrl(e.target.value)}
                 placeholder="YouTube URL..."
-                className="w-full text-[11px] p-1.5 bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none"
+                className="nodrag nopan w-full text-[11px] p-1.5 bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none"
               />
               <button
                 onClick={saveMediaUrl}
@@ -922,7 +1020,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               </a>
             )}
           </div>
-          <p className="text-[11px] text-[#526D82] line-clamp-2">
+          <p className="nodrag select-text text-[11px] text-[#526D82] line-clamp-2">
             {content || mediaUrl || '문서 링크를 입력하세요.'}
           </p>
         </div>
@@ -936,7 +1034,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
             onChange={(e) => saveContent(e.target.value)}
             placeholder="JS 코드..."
             rows={3}
-            className="w-full p-2 text-[11px] font-mono bg-[#F8FAFC] text-[#27374D] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82] resize-y"
+            className="nodrag nopan w-full p-2 text-[11px] font-mono bg-[#F8FAFC] text-[#27374D] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82] resize-y"
             spellCheck={false}
           />
 
@@ -967,14 +1065,23 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           </div>
 
           {runResult && (
-            <div className="p-2 rounded-[2px] bg-[#F8FAFC] border border-[#DDE6ED] text-[10px] font-mono max-h-20 overflow-y-auto space-y-0.5 text-[#526D82]">
+            <div className="nodrag nopan select-text p-2 rounded-[2px] bg-[#F8FAFC] border border-[#DDE6ED] text-[10px] font-mono max-h-28 overflow-y-auto space-y-1 text-[#526D82]">
+              {runResult.logs && runResult.logs.length > 0 && (
+                <div className="space-y-0.5 border-b border-[#DDE6ED] pb-1">
+                  {runResult.logs.map((log, idx) => (
+                    <div key={idx} className="text-[#526D82] whitespace-pre-wrap break-all">
+                      {log}
+                    </div>
+                  ))}
+                </div>
+              )}
               {runResult.output !== undefined && (
-                <div className="text-[#27374D] font-semibold">
-                  =&gt; {JSON.stringify(runResult.output)}
+                <div className="text-[#27374D] font-semibold whitespace-pre-wrap break-all">
+                  =&gt; {formatSandboxOutput(runResult.output)}
                 </div>
               )}
               {runResult.error && (
-                <div className="text-rose-600">{runResult.error}</div>
+                <div className="text-rose-600 whitespace-pre-wrap break-all">{runResult.error}</div>
               )}
             </div>
           )}
@@ -995,7 +1102,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 onBlur={() => setIsEditingContent(false)}
                 rows={3}
                 placeholder="메모를 입력하세요... (Enter: 줄바꿈, Ctrl+Enter: 저장)"
-                className="w-full p-2 pr-8 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82] resize-y"
+                className="nodrag nopan w-full p-2 pr-8 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82] resize-y cursor-text"
               />
               <button
                 type="button"
@@ -1015,7 +1122,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
             <p
               onClick={handleContentClick}
               title="클릭하여 메모 수정 (더블클릭: 세부페이지)"
-              className="text-[#526D82] text-xs leading-relaxed break-words whitespace-pre-wrap cursor-text hover:text-[#27374D] transition-colors min-h-[1.5rem]"
+              className="nodrag select-text text-[#526D82] text-xs leading-relaxed break-words whitespace-pre-wrap cursor-text hover:text-[#27374D] transition-colors min-h-[1.5rem]"
             >
               {content || (
                 <span className="text-[#9DB2BF] italic">메모 입력...</span>

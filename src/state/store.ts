@@ -372,6 +372,31 @@ export class AtollStore {
     this.state.subcanvases = nextSubcanvases;
     this.subcanvasParentMap.delete(subcanvasId);
 
+    // Cascade: Elevate orphaned child nodes to parent subcanvas (or root) to prevent data loss/leak
+    const nextNodes = { ...this.state.nodes };
+    for (const [nodeId, node] of Object.entries(nextNodes)) {
+      if (node.subcanvasId === subcanvasId) {
+        nextNodes[nodeId] = {
+          ...node,
+          subcanvasId: parentId ?? undefined,
+          parentSubcanvasId: null,
+        };
+      }
+    }
+    this.state.nodes = nextNodes;
+
+    // Cascade: Elevate edges inside this subcanvas to parent subcanvas
+    const nextEdges = { ...this.state.edges };
+    for (const [edgeId, edge] of Object.entries(nextEdges)) {
+      if (edge.subcanvasId === subcanvasId) {
+        nextEdges[edgeId] = {
+          ...edge,
+          subcanvasId: parentId,
+        };
+      }
+    }
+    this.state.edges = nextEdges;
+
     if (this.state.currentSubcanvasId === subcanvasId) {
       this.state.currentSubcanvasId = parentId;
     }

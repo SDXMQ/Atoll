@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { AtollNode } from '../state/types';
+import { getCurrentViewportCenter } from '../utils/canvasViewport';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Badge } from './ui/badge';
@@ -52,8 +53,7 @@ export function BalloonVault() {
   }, [vaultList, searchQuery, activeTab]);
 
   const handleRestore = (node: AtollNode) => {
-    const x = window.innerWidth / 2 - 120 + (Math.random() * 60 - 30);
-    const y = window.innerHeight / 2 - 60 + (Math.random() * 60 - 30);
+    const { x, y } = getCurrentViewportCenter(20);
 
     storeInstance.restoreFromVault(node.id, { x, y });
     toast.success(`'${node.title || '블럭'}'이 캔버스로 복원되었습니다!`);
@@ -139,6 +139,7 @@ export function BalloonVault() {
                 <TabsList className="h-9 w-max">
                   <TabsTrigger value="all">전체</TabsTrigger>
                   <TabsTrigger value="memo">메모</TabsTrigger>
+                  <TabsTrigger value="code">코드</TabsTrigger>
                   <TabsTrigger value="image">이미지</TabsTrigger>
                   <TabsTrigger value="video">영상</TabsTrigger>
                   <TabsTrigger value="pdf">문서</TabsTrigger>
