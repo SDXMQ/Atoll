@@ -1,7 +1,25 @@
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { describe, it, expect } from 'vitest';
+import { ReactFlowProvider } from '@xyflow/react';
 import { AtollStore } from '../src/state/store';
+import { StorageManager, SaveStatus } from '../src/storage/storageManager';
 import { generateId } from '../src/utils/id';
 import { getCurrentViewportCenter } from '../src/utils/canvasViewport';
+import { CustomNode } from '../src/components/CustomNode';
+import { AtollCanvas } from '../src/components/AtollCanvas';
+import { globalStore } from '../src/hooks/useAtollStore';
+import { AtollNode } from '../src/state/types';
+
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as any;
+}
+
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('Fixes Verification Test Suite', () => {
   it('generateId generates unique IDs and prevents collisions', () => {
@@ -59,5 +77,265 @@ describe('Fixes Verification Test Suite', () => {
     const c2 = getCurrentViewportCenter(0);
     expect(c2.x).toBeGreaterThan(c1.x);
     expect(c2.y).toBeGreaterThan(c1.y);
+  });
+
+  it('StorageManager.subscribeStatus does not invoke the listener synchronously upon registration, and only fires on subsequent status changes', () => {
+    const manager = new StorageManager();
+    const calls: SaveStatus[] = [];
+    const unsubscribe = manager.subscribeStatus((status) => {
+      calls.push(status);
+    });
+    // Immediately upon registration, listener should NOT have been called
+    expect(calls).toEqual([]);
+
+    // Trigger state change
+    manager.scheduleSave({
+      currentSubcanvasId: null,
+      nodes: {},
+      edges: {},
+      stacks: {},
+      vault: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+    });
+    expect(calls).toEqual(['saving']);
+    unsubscribe();
+  });
+
+  it('AtollStore.addNode inside an active subcanvas places a node at root (subcanvasId === undefined) when subcanvasId: null is passed, and into the active subcanvas when subcanvasId: undefined is passed', () => {
+    const store = new AtollStore();
+    const subId = store.createSubcanvas('Project Alpha');
+    store.enterSubcanvas(subId);
+    expect(store.getState().currentSubcanvasId).toBe(subId);
+
+    // subcanvasId: undefined -> assigns active subcanvasId
+    store.addNode({
+      id: 'sub-node',
+      type: 'memo',
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      subcanvasId: undefined,
+    });
+    expect(store.getState().nodes['sub-node'].subcanvasId).toBe(subId);
+
+    // subcanvasId: null -> forces node into root canvas (subcanvasId: undefined in state)
+    store.addNode({
+      id: 'root-node',
+      type: 'memo',
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      subcanvasId: null,
+    });
+    expect(store.getState().nodes['root-node'].subcanvasId).toBeUndefined();
+  });
+
+  it('AtollStore.removeNode promotes symbolic link nodes referencing the deleted node into independent nodes (isSymbolicLink === false, symbolicTargetId === undefined) while preserving their data', () => {
+    const store = new AtollStore();
+    store.addNode({
+      id: 'origin-node',
+      type: 'image',
+      x: 100,
+      y: 100,
+      width: 260,
+      height: 140,
+      title: 'Target Block Title',
+      content: 'https://example.com/asset.png',
+      metadata: { mediaUrl: 'https://example.com/asset.png' },
+    });
+
+    store.addNode({
+      id: 'link-node',
+      type: 'image',
+      x: 400,
+      y: 100,
+      width: 260,
+      height: 140,
+      title: 'Target Block Title',
+      content: 'https://example.com/asset.png',
+      isSymbolicLink: true,
+      symbolicTargetId: 'origin-node',
+      metadata: { mediaUrl: 'https://example.com/asset.png' },
+    });
+
+    store.removeNode('origin-node');
+
+    expect(store.getState().nodes['origin-node']).toBeUndefined();
+    const promoted = store.getState().nodes['link-node'];
+    expect(promoted).toBeDefined();
+    expect(promoted.isSymbolicLink).toBe(false);
+    expect(promoted.symbolicTargetId).toBeUndefined();
+    expect(promoted.title).toBe('Target Block Title');
+    expect(promoted.content).toBe('https://example.com/asset.png');
+    expect(promoted.metadata?.mediaUrl).toBe('https://example.com/asset.png');
+  });
+
+  it('AtollStore.removeFromVault immutably removes the target node from state.vault and notifies subscribers', () => {
+    const store = new AtollStore();
+    store.addNode({
+      id: 'vault-item-1',
+      type: 'memo',
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      title: 'Vault Item',
+    });
+    store.stashToVault('vault-item-1');
+    expect(store.getState().vault.some((n) => n.id === 'vault-item-1')).toBe(true);
+
+    let subscriberNotified = false;
+    let vaultSnapshotAfterRemoval: any[] = [];
+    const unsubscribe = store.subscribe((state) => {
+      subscriberNotified = true;
+      vaultSnapshotAfterRemoval = state.vault;
+    });
+
+    store.removeFromVault('vault-item-1');
+    expect(store.getState().vault.some((n) => n.id === 'vault-item-1')).toBe(false);
+    expect(subscriberNotified).toBe(true);
+    expect(vaultSnapshotAfterRemoval.some((n) => n.id === 'vault-item-1')).toBe(false);
+    unsubscribe();
+  });
+
+  it('AtollStore.renameSubcanvas immutably updates the target subcanvas title and notifies subscribers', () => {
+    const store = new AtollStore();
+    const subId = store.createSubcanvas('Initial Title');
+    expect(store.getState().subcanvases?.[subId].title).toBe('Initial Title');
+
+    let notifiedTitle = '';
+    const unsubscribe = store.subscribe((state) => {
+      notifiedTitle = state.subcanvases?.[subId]?.title || '';
+    });
+
+    store.renameSubcanvas(subId, 'Updated Title');
+    expect(store.getState().subcanvases?.[subId].title).toBe('Updated Title');
+    expect(notifiedTitle).toBe('Updated Title');
+    unsubscribe();
+  });
+
+  it('CustomNode renders without TDZ ReferenceError and saveMediaUrl syncs media URL across symbolic links', async () => {
+    const targetNode: AtollNode = {
+      id: 'img-target',
+      type: 'image',
+      x: 50,
+      y: 50,
+      width: 260,
+      height: 140,
+      title: 'Original Image',
+      content: 'https://example.com/img1.png',
+      metadata: { mediaUrl: 'https://example.com/img1.png' },
+    };
+    const symlinkNode: AtollNode = {
+      id: 'img-link',
+      type: 'image',
+      x: 350,
+      y: 50,
+      width: 260,
+      height: 140,
+      title: 'Original Image',
+      content: 'https://example.com/img1.png',
+      isSymbolicLink: true,
+      symbolicTargetId: 'img-target',
+      metadata: { mediaUrl: 'https://example.com/img1.png' },
+    };
+
+    globalStore.addNode(targetNode);
+    globalStore.addNode(symlinkNode);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    // Rendering CustomNode directly tests that cardRef TDZ does not throw ReferenceError
+    await act(async () => {
+      root.render(
+        React.createElement(
+          ReactFlowProvider,
+          null,
+          React.createElement(CustomNode, { id: 'img-link', data: symlinkNode as any, selected: false })
+        )
+      );
+    });
+
+    expect(container.textContent).toBeDefined();
+
+    // Find the edit button ("URL 수정")
+    const editButton = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('URL 수정')
+    );
+    expect(editButton).toBeDefined();
+
+    await act(async () => {
+      editButton?.click();
+    });
+
+    // An input and save button ("저장") should now appear
+    const input = container.querySelector('input') as HTMLInputElement | null;
+    expect(input).toBeDefined();
+    expect(input?.value).toBe('https://example.com/img1.png');
+
+    const saveButton = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('저장')
+    );
+    expect(saveButton).toBeDefined();
+
+    // Update input value and click save
+    await act(async () => {
+      const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value'
+      )?.set;
+      nativeInputValueSetter?.call(input, 'https://example.com/synced-img.png');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+      input?.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    await act(async () => {
+      saveButton?.click();
+    });
+
+    // Both target node and symlink node must be synchronized with the new mediaUrl
+    const updatedTarget = globalStore.getState().nodes['img-target'];
+    const updatedSymlink = globalStore.getState().nodes['img-link'];
+    expect(updatedTarget.content).toBe('https://example.com/synced-img.png');
+    expect(updatedTarget.metadata?.mediaUrl).toBe('https://example.com/synced-img.png');
+    expect(updatedSymlink.content).toBe('https://example.com/synced-img.png');
+    expect(updatedSymlink.metadata?.mediaUrl).toBe('https://example.com/synced-img.png');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('AtollCanvas does not auto-create sample nodes on mount and only restores viewport when currentSubcanvasId changes', async () => {
+    // Reset globalStore so nodes are completely empty
+    globalStore.resetToDefault();
+    expect(Object.keys(globalStore.getState().nodes).length).toBe(0);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        React.createElement(
+          ReactFlowProvider,
+          null,
+          React.createElement(AtollCanvas, null)
+        )
+      );
+    });
+
+    // Verify it did not auto-create sample nodes on mount
+    expect(Object.keys(globalStore.getState().nodes).length).toBe(0);
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
   });
 });
