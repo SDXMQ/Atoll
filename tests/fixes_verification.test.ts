@@ -344,8 +344,14 @@ describe('Fixes Verification Test Suite', () => {
     // Verify it did not auto-create sample nodes on mount
     expect(Object.keys(globalStore.getState().nodes).length).toBe(0);
 
-    const instance = getGlobalFlowInstance();
-    expect(instance).toBeDefined();
+    let instance = getGlobalFlowInstance();
+    for (let i = 0; i < 20 && !instance; i++) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      instance = getGlobalFlowInstance();
+    }
+    expect(instance).not.toBeNull();
 
     const setViewportSpy = vi.spyOn(instance!, 'setViewport');
     const fitViewSpy = vi.spyOn(instance!, 'fitView');

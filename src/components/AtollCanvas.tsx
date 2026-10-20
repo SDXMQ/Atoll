@@ -104,6 +104,13 @@ export function AtollCanvas() {
     targetHandle?: PortPosition;
   } | null>(null);
 
+  // Clean up globalFlowInstance when unmounted
+  useEffect(() => {
+    return () => {
+      setGlobalFlowInstance(null);
+    };
+  }, []);
+
   // Sync from AtollStore to React Flow with Viewport caching per subcanvas
   useEffect(() => {
     const currentSubcanvasId = store.currentSubcanvasId ?? null;
