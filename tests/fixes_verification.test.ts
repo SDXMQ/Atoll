@@ -130,6 +130,14 @@ describe('Fixes Verification Test Suite', () => {
       subcanvasId: null,
     });
     expect(store.getState().nodes['root-node'].subcanvasId).toBeUndefined();
+
+    // Updating existing root node while in subcanvas must preserve subcanvasId === undefined
+    const existingRoot = store.getState().nodes['root-node'];
+    store.addNode({
+      ...existingRoot,
+      title: 'Updated Title',
+    });
+    expect(store.getState().nodes['root-node'].subcanvasId).toBeUndefined();
   });
 
   it('AtollStore.removeNode promotes symbolic link nodes referencing the deleted node into independent nodes (isSymbolicLink === false, symbolicTargetId === undefined) while preserving their data', () => {
@@ -371,6 +379,181 @@ describe('Fixes Verification Test Suite', () => {
 
     // Viewport restoration must have been called upon subcanvas switch
     expect(setViewportSpy.mock.calls.length + fitViewSpy.mock.calls.length).toBeGreaterThan(0);
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('CustomNode enters target node existing subpage when double-clicked on a symbolic link', async () => {
+    globalStore.resetToDefault();
+    const targetSubId = globalStore.createSubcanvas('Architecture Docs');
+
+    const targetNode: AtollNode = {
+      id: 'arch-target',
+      type: 'memo',
+      x: 50,
+      y: 50,
+      width: 260,
+      height: 140,
+      title: 'Architecture Hub',
+      metadata: { childSubcanvasId: targetSubId },
+    };
+
+    const symlinkNode: AtollNode = {
+      id: 'arch-symlink',
+      type: 'memo',
+      x: 350,
+      y: 50,
+      width: 260,
+      height: 140,
+      title: 'Architecture Hub',
+      isSymbolicLink: true,
+      symbolicTargetId: 'arch-target',
+    };
+
+    globalStore.addNode(targetNode);
+    globalStore.addNode(symlinkNode);
+
+    const initialSubcanvasesCount = Object.keys(globalStore.getState().subcanvases || {}).length;
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        React.createElement(
+          ReactFlowProvider,
+          null,
+          React.createElement(CustomNode, { id: 'arch-symlink', data: symlinkNode as any, selected: false })
+        )
+      );
+    });
+
+    // Double-click on the symbolic link card
+    const cardEl = container.querySelector('.group.relative') as HTMLElement;
+    expect(cardEl).toBeDefined();
+
+    await act(async () => {
+      cardEl.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    });
+
+    // Must have entered the target's subcanvas without creating a duplicate subcanvas
+    expect(globalStore.getState().currentSubcanvasId).toBe(targetSubId);
+    expect(Object.keys(globalStore.getState().subcanvases || {}).length).toBe(initialSubcanvasesCount);
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('CustomNode syncing title from a symbolic link inside a subcanvas preserves root target location', async () => {
+    globalStore.resetToDefault();
+
+    // 1. Create target node on root canvas
+    const targetNode: AtollNode = {
+      id: 'root-source-node',
+      type: 'memo',
+      x: 100,
+      y: 100,
+      width: 260,
+      height: 140,
+      title: 'Original Hub',
+      content: 'Hub details',
+    };
+    globalStore.addNode(targetNode);
+    expect(globalStore.getState().nodes['root-source-node'].subcanvasId).toBeUndefined();
+
+    // 2. Create and enter a child subcanvas
+    const childSubId = globalStore.createSubcanvas('Child Workspace');
+    globalStore.enterSubcanvas(childSubId);
+    expect(globalStore.getState().currentSubcanvasId).toBe(childSubId);
+
+    // 3. Create a symbolic link in the child subcanvas pointing to root target
+    const symlinkNode: AtollNode = {
+      id: 'child-symlink-node',
+      type: 'memo',
+      x: 200,
+      y: 200,
+      width: 260,
+      height: 140,
+      title: 'Original Hub',
+      content: 'Hub details',
+      isSymbolicLink: true,
+      symbolicTargetId: 'root-source-node',
+      subcanvasId: childSubId,
+    };
+    globalStore.addNode(symlinkNode);
+
+    // Also have a second symbolic link on root
+    const rootSymlinkNode: AtollNode = {
+      id: 'root-symlink-node',
+      type: 'memo',
+      x: 400,
+      y: 100,
+      width: 260,
+      height: 140,
+      title: 'Original Hub',
+      content: 'Hub details',
+      isSymbolicLink: true,
+      symbolicTargetId: 'root-source-node',
+      subcanvasId: null,
+    };
+    globalStore.addNode(rootSymlinkNode);
+    expect(globalStore.getState().nodes['root-symlink-node'].subcanvasId).toBeUndefined();
+
+    // Render the symlink node currently in child subcanvas
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        React.createElement(
+          ReactFlowProvider,
+          null,
+          React.createElement(CustomNode, { id: 'child-symlink-node', data: symlinkNode as any, selected: false })
+        )
+      );
+    });
+
+    // Click title to enter editing mode
+    const titleEl = container.querySelector('h4') as HTMLElement;
+    expect(titleEl).toBeDefined();
+
+    await act(async () => {
+      titleEl.click();
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+
+    const titleInput = container.querySelector('input') as HTMLInputElement;
+    expect(titleInput).toBeDefined();
+
+    // Update title and press Enter to save
+    await act(async () => {
+      const nativeSetter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value'
+      )?.set;
+      nativeSetter?.call(titleInput, 'Renamed Hub Across Canvas');
+      titleInput.dispatchEvent(new Event('input', { bubbles: true }));
+      titleInput.dispatchEvent(new Event('change', { bubbles: true }));
+      titleInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+
+    // Check synchronized titles
+    expect(globalStore.getState().nodes['root-source-node'].title).toBe('Renamed Hub Across Canvas');
+    expect(globalStore.getState().nodes['child-symlink-node'].title).toBe('Renamed Hub Across Canvas');
+    expect(globalStore.getState().nodes['root-symlink-node'].title).toBe('Renamed Hub Across Canvas');
+
+    // Root target and root symlink MUST remain on root (subcanvasId === undefined)
+    expect(globalStore.getState().nodes['root-source-node'].subcanvasId).toBeUndefined();
+    expect(globalStore.getState().nodes['root-symlink-node'].subcanvasId).toBeUndefined();
+    // Child symlink must remain in child workspace
+    expect(globalStore.getState().nodes['child-symlink-node'].subcanvasId).toBe(childSubId);
 
     await act(async () => {
       root.unmount();

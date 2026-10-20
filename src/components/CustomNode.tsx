@@ -203,6 +203,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       storeInstance.addNode({
         ...nodeData,
         id,
+        subcanvasId: nodeData.subcanvasId ?? null,
         title: newTitle,
       });
 
@@ -210,14 +211,22 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       if (nodeData.isSymbolicLink && nodeData.symbolicTargetId) {
         const target = store.nodes[nodeData.symbolicTargetId];
         if (target) {
-          storeInstance.addNode({ ...target, title: newTitle });
+          storeInstance.addNode({
+            ...target,
+            subcanvasId: target.subcanvasId ?? null,
+            title: newTitle,
+          });
         }
       }
 
       // Synchronize all other symbolic links referencing rootTargetId
       for (const other of Object.values(store.nodes)) {
         if (other.id !== id && other.isSymbolicLink && other.symbolicTargetId === rootTargetId) {
-          storeInstance.addNode({ ...other, title: newTitle });
+          storeInstance.addNode({
+            ...other,
+            subcanvasId: other.subcanvasId ?? null,
+            title: newTitle,
+          });
         }
       }
 
@@ -369,19 +378,28 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     storeInstance.addNode({
       ...nodeData,
       id,
+      subcanvasId: nodeData.subcanvasId ?? null,
       content: newContent,
     });
 
     if (nodeData.isSymbolicLink && nodeData.symbolicTargetId) {
       const target = store.nodes[nodeData.symbolicTargetId];
       if (target) {
-        storeInstance.addNode({ ...target, content: newContent });
+        storeInstance.addNode({
+          ...target,
+          subcanvasId: target.subcanvasId ?? null,
+          content: newContent,
+        });
       }
     }
 
     for (const other of Object.values(store.nodes)) {
       if (other.id !== id && other.isSymbolicLink && other.symbolicTargetId === rootTargetId) {
-        storeInstance.addNode({ ...other, content: newContent });
+        storeInstance.addNode({
+          ...other,
+          subcanvasId: other.subcanvasId ?? null,
+          content: newContent,
+        });
       }
     }
   };
@@ -393,6 +411,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     storeInstance.addNode({
       ...nodeData,
       id,
+      subcanvasId: nodeData.subcanvasId ?? null,
       content: mediaUrl,
       metadata: {
         ...nodeData.metadata,
@@ -405,6 +424,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       if (target) {
         storeInstance.addNode({
           ...target,
+          subcanvasId: target.subcanvasId ?? null,
           content: mediaUrl,
           metadata: {
             ...target.metadata,
@@ -418,6 +438,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       if (other.id !== id && other.isSymbolicLink && other.symbolicTargetId === rootTargetId) {
         storeInstance.addNode({
           ...other,
+          subcanvasId: other.subcanvasId ?? null,
           content: mediaUrl,
           metadata: {
             ...other.metadata,
@@ -511,6 +532,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     storeInstance.addNode({
       ...nodeData,
       id: linkId,
+      subcanvasId: store.currentSubcanvasId ?? null,
       x: (nodeData.x || 100) + 40,
       y: (nodeData.y || 100) + 40,
       title: nodeData.title,
@@ -559,15 +581,31 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   const handleEnterSubpage = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     const subcanvases = store.subcanvases || {};
+    const rootTargetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
+    const targetNode = rootTargetId !== id ? store.nodes[rootTargetId] : null;
 
-    // 1. Check explicitly linked childSubcanvasId in metadata
-    let linkedSubId = nodeData.metadata?.childSubcanvasId as string | undefined;
+    // 1. Check explicitly linked childSubcanvasId in metadata (current or root target)
+    let linkedSubId =
+      (nodeData.metadata?.childSubcanvasId as string | undefined) ||
+      (targetNode?.metadata?.childSubcanvasId as string | undefined);
 
     // 2. Fallback check by deterministic subcanvas ID
     if (!linkedSubId || !subcanvases[linkedSubId]) {
-      const deterministicSubId = `subcanvas-${id}`;
-      if (subcanvases[deterministicSubId]) {
-        linkedSubId = deterministicSubId;
+      const candidateSubIds = [
+        nodeData.metadata?.childSubcanvasId as string | undefined,
+        targetNode?.metadata?.childSubcanvasId as string | undefined,
+        `subcanvas-${id}`,
+        `subcanvas-for-${id}`,
+        ...(rootTargetId !== id
+          ? [`subcanvas-${rootTargetId}`, `subcanvas-for-${rootTargetId}`]
+          : []),
+      ].filter(Boolean) as string[];
+
+      for (const cand of candidateSubIds) {
+        if (subcanvases[cand]) {
+          linkedSubId = cand;
+          break;
+        }
       }
     }
 
@@ -575,7 +613,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       storeInstance.enterSubcanvas(linkedSubId);
       toast.success(`'${subcanvases[linkedSubId].title}' 하위 페이지로 이동했습니다.`);
     } else {
-      const subTitle = nodeData.title || '하위 페이지';
+      const subTitle = effectiveTitle || nodeData.title || '하위 페이지';
       const createdId = storeInstance.createSubcanvas(
         subTitle,
         store.currentSubcanvasId ?? null
@@ -585,11 +623,23 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       storeInstance.addNode({
         ...nodeData,
         id,
+        subcanvasId: nodeData.subcanvasId ?? null,
         metadata: {
           ...nodeData.metadata,
           childSubcanvasId: createdId,
         },
       });
+
+      if (nodeData.isSymbolicLink && targetNode) {
+        storeInstance.addNode({
+          ...targetNode,
+          subcanvasId: targetNode.subcanvasId ?? null,
+          metadata: {
+            ...targetNode.metadata,
+            childSubcanvasId: createdId,
+          },
+        });
+      }
 
       storeInstance.enterSubcanvas(createdId);
       toast.success(`'${subTitle}' 공간으로 진입했습니다.`);

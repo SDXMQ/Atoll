@@ -149,18 +149,25 @@ export function AtollCanvas() {
     setEdges(flowEdges);
 
     // Restore cached viewport for current subcanvas if available
+    let timer: NodeJS.Timeout | null = null;
     if (isSubcanvasChanged && reactFlowInstance.current) {
       const cached = viewportCache.current[currentKey];
       if (cached) {
         reactFlowInstance.current.setViewport(cached, { duration: 150 });
       } else if (flowNodes.length > 0) {
-        setTimeout(() => {
+        timer = setTimeout(() => {
           reactFlowInstance.current?.fitView({ padding: 0.25, duration: 200 });
         }, 50);
       } else {
         reactFlowInstance.current.setViewport({ x: 0, y: 0, zoom: 1 }, { duration: 150 });
       }
     }
+
+    return () => {
+      if (timer) {
+        clearTimeout(timer);
+      }
+    };
   }, [store, setNodes, setEdges]);
 
   // Click handler to accurately register click count for double-click drag

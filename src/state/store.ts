@@ -47,17 +47,35 @@ export class AtollStore {
    * If node.subcanvasId is omitted and store is inside a subcanvas, assigns active subcanvasId.
    */
   addNode(node: AtollNode): void {
+    const existingNode = this.state.nodes[node.id];
     const subcanvasId =
       node.subcanvasId === null
         ? undefined
         : node.subcanvasId !== undefined
           ? node.subcanvasId
-          : (this.state.currentSubcanvasId ?? undefined);
+          : existingNode !== undefined
+            ? existingNode.subcanvasId
+            : (this.state.currentSubcanvasId ?? undefined);
 
     const newNode: AtollNode = {
       ...node,
       subcanvasId,
     };
+
+    // If node moved from an existing subcanvas to another canvas/root, clean up old subcanvas nodeIds
+    if (existingNode?.subcanvasId && existingNode.subcanvasId !== subcanvasId) {
+      const oldSubId = existingNode.subcanvasId;
+      if (this.state.subcanvases?.[oldSubId]) {
+        const oldSub = this.state.subcanvases[oldSubId];
+        this.state.subcanvases = {
+          ...this.state.subcanvases,
+          [oldSubId]: {
+            ...oldSub,
+            nodeIds: oldSub.nodeIds.filter((id) => id !== node.id),
+          },
+        };
+      }
+    }
 
     this.state.nodes = {
       ...this.state.nodes,
