@@ -94,6 +94,9 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   const [isRunning, setIsRunning] = useState(false);
   const [runResult, setRunResult] = useState<ExecutionResult | null>(null);
 
+  // Card DOM ref to accurately measure rendered card dimensions
+  const cardRef = useRef<HTMLDivElement>(null);
+
   // Check if this block is physically docked/touching another block on the canvas
   const isDocked = useMemo(() => {
     let currentW = nodeData.width || 260;
@@ -383,9 +386,6 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     });
     toast.success('미디어 링크가 업데이트되었습니다.');
   };
-
-  // Card DOM ref to accurately measure rendered card dimensions
-  const cardRef = useRef<HTMLDivElement>(null);
 
   // Unified 4-Way Directional Docked Creation (Click = Snap Block, Drag = Wire)
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);

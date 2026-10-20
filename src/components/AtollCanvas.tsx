@@ -147,9 +147,10 @@ export function AtollCanvas() {
     const currentSubcanvasId = store.currentSubcanvasId ?? null;
     const currentKey = currentSubcanvasId ?? '__root__';
     const prevKey = prevSubcanvasId.current;
+    const isSubcanvasChanged = prevKey !== currentKey;
 
     // Save previous subcanvas viewport before switching
-    if (reactFlowInstance.current && prevKey !== null && prevKey !== currentKey) {
+    if (reactFlowInstance.current && prevKey !== null && isSubcanvasChanged) {
       viewportCache.current[prevKey] = reactFlowInstance.current.getViewport();
     }
     prevSubcanvasId.current = currentKey;
@@ -186,7 +187,7 @@ export function AtollCanvas() {
     setEdges(flowEdges);
 
     // Restore cached viewport for current subcanvas if available
-    if (reactFlowInstance.current) {
+    if (isSubcanvasChanged && reactFlowInstance.current) {
       const cached = viewportCache.current[currentKey];
       if (cached) {
         reactFlowInstance.current.setViewport(cached, { duration: 150 });
