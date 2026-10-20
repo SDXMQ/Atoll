@@ -367,8 +367,9 @@ describe('Fixes Verification Test Suite', () => {
     expect(fitViewSpy).not.toHaveBeenCalled();
 
     // 2. Switching to a child subcanvas (currentSubcanvasId changes)
-    const subId = globalStore.createSubcanvas('Project Alpha Sub');
+    let subId = '';
     await act(async () => {
+      subId = globalStore.createSubcanvas('Project Alpha Sub');
       globalStore.enterSubcanvas(subId);
     });
 
@@ -559,5 +560,180 @@ describe('Fixes Verification Test Suite', () => {
       root.unmount();
     });
     container.remove();
+  });
+
+  it('CustomNode syncing content and mediaUrl from a symbolic link inside subcanvas preserves canvas locations', async () => {
+    globalStore.resetToDefault();
+
+    const targetNode: AtollNode = {
+      id: 'root-media-node',
+      type: 'image',
+      x: 100,
+      y: 100,
+      width: 260,
+      height: 140,
+      title: 'Root Media',
+      content: 'https://example.com/initial.jpg',
+      metadata: { mediaUrl: 'https://example.com/initial.jpg' },
+    };
+    globalStore.addNode(targetNode);
+
+    const childSubId = globalStore.createSubcanvas('Media Subcanvas');
+    globalStore.enterSubcanvas(childSubId);
+
+    const symlinkNode: AtollNode = {
+      id: 'sub-media-symlink',
+      type: 'image',
+      x: 200,
+      y: 200,
+      width: 260,
+      height: 140,
+      title: 'Root Media',
+      content: 'https://example.com/initial.jpg',
+      isSymbolicLink: true,
+      symbolicTargetId: 'root-media-node',
+      subcanvasId: childSubId,
+      metadata: { mediaUrl: 'https://example.com/initial.jpg' },
+    };
+    globalStore.addNode(symlinkNode);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        React.createElement(
+          ReactFlowProvider,
+          null,
+          React.createElement(CustomNode, { id: 'sub-media-symlink', data: symlinkNode as any, selected: false })
+        )
+      );
+    });
+
+    const editBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('URL 수정')
+    );
+    expect(editBtn).toBeDefined();
+
+    await act(async () => {
+      editBtn?.click();
+    });
+
+    const input = container.querySelector('input') as HTMLInputElement | null;
+    expect(input).toBeDefined();
+
+    const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('저장')
+    );
+    expect(saveBtn).toBeDefined();
+
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value'
+      )?.set;
+      setter?.call(input, 'https://example.com/updated-cross-canvas.jpg');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+      input?.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    await act(async () => {
+      saveBtn?.click();
+    });
+
+    // Content and mediaUrl must be synchronized
+    expect(globalStore.getState().nodes['root-media-node'].content).toBe('https://example.com/updated-cross-canvas.jpg');
+    expect(globalStore.getState().nodes['root-media-node'].metadata?.mediaUrl).toBe('https://example.com/updated-cross-canvas.jpg');
+    expect(globalStore.getState().nodes['sub-media-symlink'].content).toBe('https://example.com/updated-cross-canvas.jpg');
+    expect(globalStore.getState().nodes['sub-media-symlink'].metadata?.mediaUrl).toBe('https://example.com/updated-cross-canvas.jpg');
+
+    // Canvas locations must be strictly preserved
+    expect(globalStore.getState().nodes['root-media-node'].subcanvasId).toBeUndefined();
+    expect(globalStore.getState().nodes['sub-media-symlink'].subcanvasId).toBe(childSubId);
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('AtollStore.removeNode promotes symbolic links across multi-nested subcanvas hierarchy (Root -> SubA -> SubB)', () => {
+    const store = new AtollStore();
+    const subA = store.createSubcanvas('Subcanvas A');
+    const subB = store.createSubcanvas('Subcanvas B', subA);
+
+    // Root target node
+    store.addNode({
+      id: 'grandparent-target',
+      type: 'memo',
+      x: 50,
+      y: 50,
+      width: 200,
+      height: 100,
+      title: 'Central Blueprint',
+      content: 'Important Architecture Details',
+      metadata: { childSubcanvasId: subA },
+    });
+
+    // Symlink in Subcanvas A
+    store.addNode({
+      id: 'symlink-sub-a',
+      type: 'memo',
+      x: 100,
+      y: 100,
+      width: 200,
+      height: 100,
+      title: 'Central Blueprint',
+      content: 'Important Architecture Details',
+      isSymbolicLink: true,
+      symbolicTargetId: 'grandparent-target',
+      subcanvasId: subA,
+    });
+
+    // Symlink in Subcanvas B (nested deeper)
+    store.addNode({
+      id: 'symlink-sub-b',
+      type: 'memo',
+      x: 150,
+      y: 150,
+      width: 200,
+      height: 100,
+      title: 'Central Blueprint',
+      content: 'Important Architecture Details',
+      isSymbolicLink: true,
+      symbolicTargetId: 'grandparent-target',
+      subcanvasId: subB,
+    });
+
+    expect(store.getState().nodes['symlink-sub-a'].subcanvasId).toBe(subA);
+    expect(store.getState().nodes['symlink-sub-b'].subcanvasId).toBe(subB);
+
+    // Delete the root target node
+    store.removeNode('grandparent-target');
+
+    expect(store.getState().nodes['grandparent-target']).toBeUndefined();
+
+    // Both symlinks must be promoted to independent nodes
+    const promotedA = store.getState().nodes['symlink-sub-a'];
+    const promotedB = store.getState().nodes['symlink-sub-b'];
+
+    expect(promotedA.isSymbolicLink).toBe(false);
+    expect(promotedA.symbolicTargetId).toBeUndefined();
+    expect(promotedA.title).toBe('Central Blueprint');
+    expect(promotedA.content).toBe('Important Architecture Details');
+    expect(promotedA.subcanvasId).toBe(subA);
+
+    expect(promotedB.isSymbolicLink).toBe(false);
+    expect(promotedB.symbolicTargetId).toBeUndefined();
+    expect(promotedB.title).toBe('Central Blueprint');
+    expect(promotedB.content).toBe('Important Architecture Details');
+    expect(promotedB.subcanvasId).toBe(subB);
+  });
+
+  it('AtollStore edge cases: removeFromVault on non-existent node and renameSubcanvas on non-existent subcanvas', () => {
+    const store = new AtollStore();
+    expect(() => store.removeFromVault('non-existent')).not.toThrow();
+    expect(() => store.renameSubcanvas('non-existent-sub', 'New Title')).not.toThrow();
   });
 });
