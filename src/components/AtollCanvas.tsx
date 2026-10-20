@@ -15,7 +15,7 @@ import {
   Viewport,
   ViewportPortal,
 } from '@xyflow/react';
-import { useAtollStore, useAtollStoreInstance, hasPersistedData } from '../hooks/useAtollStore';
+import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { CustomNode } from './CustomNode';
 import { RemovableEdge } from './RemovableEdge';
 import { calculate4WayCenterSnap, areRectsDocked, rerouteEdgesOnDock, Rect } from '../math/docking';
@@ -104,44 +104,6 @@ export function AtollCanvas() {
     targetHandle?: PortPosition;
   } | null>(null);
 
-  // Initialize Canvas with Default Blocks only on first visit (no persisted data)
-  useEffect(() => {
-    if (!hasPersistedData && Object.keys(store.nodes).length === 0) {
-      const rootId = generateId('block');
-      const childId = generateId('block');
-
-      storeInstance.addNode({
-        id: rootId,
-        type: 'memo',
-        x: 100,
-        y: 120,
-        width: 260,
-        height: 140,
-        title: '첫 번째 아이디어 블럭',
-        content: '여기에 자유롭게 떠오르는 생각과 스쳐지나가는 아이디어를 메모해보세요.',
-      });
-
-      storeInstance.addNode({
-        id: childId,
-        type: 'code',
-        x: 420,
-        y: 120,
-        width: 260,
-        height: 140,
-        title: '연결된 파생 아이디어',
-        content: '// 블럭을 서로 가까이 가져다대면 스냅되어 하나로 합쳐집니다.\nconsole.log("Atoll Idea Engine Loaded!");',
-      });
-
-      storeInstance.addEdge({
-        id: generateId('edge'),
-        sourceNodeId: rootId,
-        sourcePort: 'right',
-        targetNodeId: childId,
-        targetPort: 'left',
-      });
-    }
-  }, []);
-
   // Sync from AtollStore to React Flow with Viewport caching per subcanvas
   useEffect(() => {
     const currentSubcanvasId = store.currentSubcanvasId ?? null;
@@ -210,25 +172,13 @@ export function AtollCanvas() {
     clickHistory.current.time = now;
   }, []);
 
-  // Track single-click cluster drag vs double-click disconnect drag on start
+  // Track single-click cluster drag vs Alt/Shift modifier snap disconnect drag on start
   const onNodeDragStart = useCallback(
-    (_: any, draggedNode: Node) => {
-      const now = Date.now();
-      const wasDouble =
-        clickHistory.current.id === draggedNode.id &&
-        clickHistory.current.count >= 2 &&
-        now - clickHistory.current.time < 500;
-
-      // 역할 교체: 기본 싱글클릭 드래그는 스냅된 덩어리를 함께 이동시키고,
-      // 더블클릭 드래그는 스냅을 분리하여 블럭을 단독으로 떼어냄!
-      const shouldMoveCluster = !wasDouble;
+    (event: any, draggedNode: Node) => {
+      // Trigger single-node snap separation when Alt or Shift key is held during drag
+      const isModifierPressed = Boolean(event?.altKey || event?.shiftKey);
+      const shouldMoveCluster = !isModifierPressed;
       isClusterDrag.current = shouldMoveCluster;
-      clickHistory.current = { id: '', count: 0, time: 0 };
-
-      // 글로벌 드래그 타임스탬프 갱신 (더블클릭 세부메뉴 오작동 방지)
-      if (typeof window !== 'undefined') {
-        (window as any).__atoll_last_drag_time = now;
-      }
 
       dragStartPos.current = { x: draggedNode.position.x, y: draggedNode.position.y };
       clusterNodes.current.clear();
@@ -456,12 +406,13 @@ export function AtollCanvas() {
         }
       }
 
-      if (typeof window !== 'undefined') {
+      const hasMoved = Math.abs(finalDx) > 5 || Math.abs(finalDy) > 5;
+      if (typeof window !== 'undefined' && hasMoved) {
         (window as any).__atoll_last_drag_time = Date.now();
       }
       lastDragEndTime.current = Date.now();
 
-      // 더블클릭 분리 드래그 성공 알림
+      // 스냅 분리 드래그 성공 알림
       if (!isClusterDrag.current && initialDockedPartners.current.size > 0 && (Math.abs(finalDx) > 8 || Math.abs(finalDy) > 8)) {
         toast.success('스냅 블럭이 단독으로 분리되었습니다.');
       }

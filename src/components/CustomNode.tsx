@@ -821,7 +821,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           {isDocked && (
             <button
               onClick={handleSeparateSnap}
-              title="클릭하여 스냅 분리 (또는 더블클릭 드래그하여 분리)"
+              title="클릭하여 스냅 분리 (또는 Alt/Shift + 드래그하여 분리)"
               className="flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded-[2px] bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 hover:border-rose-300 transition-colors cursor-pointer"
             >
               <Unlink className="w-2.5 h-2.5" />

@@ -130,7 +130,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
   const canSubmit = Boolean(content.trim() || attachedMedia?.url?.trim());
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#F8FAFC] text-[#27374D] select-none animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[600] flex items-center justify-center bg-[#F8FAFC] text-[#27374D] select-none animate-in fade-in duration-200">
       {/* Absolute Top Header */}
       <header className="absolute top-6 left-6 right-6 flex items-center justify-between pointer-events-auto">
         <div className="flex items-center gap-2.5">
