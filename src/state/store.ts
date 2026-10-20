@@ -98,11 +98,11 @@ export class AtollStore {
       if (node.isSymbolicLink && node.symbolicTargetId === nodeId) {
         nextNodes[id] = {
           ...node,
-          title: node.title !== undefined ? node.title : targetNode?.title,
-          content: node.content !== undefined ? node.content : targetNode?.content,
+          title: targetNode?.title !== undefined ? targetNode.title : node.title,
+          content: targetNode?.content !== undefined ? targetNode.content : node.content,
           metadata:
-            node.metadata || targetNode?.metadata
-              ? { ...(targetNode?.metadata || {}), ...(node.metadata || {}) }
+            targetNode?.metadata || node.metadata
+              ? { ...(node.metadata || {}), ...(targetNode?.metadata || {}) }
               : node.metadata,
           isSymbolicLink: false,
           symbolicTargetId: undefined,
@@ -528,7 +528,9 @@ export class AtollStore {
    * Permanently removes a stashed card from vault.
    */
   removeFromVault(nodeId: string): void {
-    const currentVault = Array.isArray(this.state.vault) ? this.state.vault : [];
+    const currentVault: AtollNode[] = Array.isArray(this.state.vault)
+      ? this.state.vault
+      : Object.values(this.state.vault || {});
     this.state.vault = currentVault.filter((node) => node.id !== nodeId);
     this.notify();
   }

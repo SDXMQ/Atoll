@@ -226,6 +226,13 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         nodeData.metadata?.childSubcanvasId as string | undefined,
         `subcanvas-${id}`,
         `subcanvas-for-${id}`,
+        ...(nodeData.isSymbolicLink && rootTargetId !== id
+          ? [
+              store.nodes[rootTargetId]?.metadata?.childSubcanvasId as string | undefined,
+              `subcanvas-${rootTargetId}`,
+              `subcanvas-for-${rootTargetId}`,
+            ]
+          : []),
       ].filter(Boolean) as string[];
 
       for (const childSubId of candidateSubIds) {

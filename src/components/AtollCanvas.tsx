@@ -157,6 +157,8 @@ export function AtollCanvas() {
         setTimeout(() => {
           reactFlowInstance.current?.fitView({ padding: 0.25, duration: 200 });
         }, 50);
+      } else {
+        reactFlowInstance.current.setViewport({ x: 0, y: 0, zoom: 1 }, { duration: 150 });
       }
     }
   }, [store, setNodes, setEdges]);

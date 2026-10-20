@@ -1,11 +1,11 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { ReactFlowProvider } from '@xyflow/react';
 import { AtollStore } from '../src/state/store';
 import { StorageManager, SaveStatus } from '../src/storage/storageManager';
 import { generateId } from '../src/utils/id';
-import { getCurrentViewportCenter } from '../src/utils/canvasViewport';
+import { getCurrentViewportCenter, getGlobalFlowInstance } from '../src/utils/canvasViewport';
 import { CustomNode } from '../src/components/CustomNode';
 import { AtollCanvas } from '../src/components/AtollCanvas';
 import { globalStore } from '../src/hooks/useAtollStore';
@@ -142,8 +142,8 @@ describe('Fixes Verification Test Suite', () => {
       width: 260,
       height: 140,
       title: 'Target Block Title',
-      content: 'https://example.com/asset.png',
-      metadata: { mediaUrl: 'https://example.com/asset.png' },
+      content: 'https://example.com/asset-v2.png',
+      metadata: { mediaUrl: 'https://example.com/asset-v2.png', author: 'origin-author' },
     });
 
     store.addNode({
@@ -153,11 +153,11 @@ describe('Fixes Verification Test Suite', () => {
       y: 100,
       width: 260,
       height: 140,
-      title: 'Target Block Title',
-      content: 'https://example.com/asset.png',
+      title: 'Stale Link Title',
+      content: 'https://example.com/stale.png',
       isSymbolicLink: true,
       symbolicTargetId: 'origin-node',
-      metadata: { mediaUrl: 'https://example.com/asset.png' },
+      metadata: { mediaUrl: 'https://example.com/stale.png', linkProp: 'link-prop' },
     });
 
     store.removeNode('origin-node');
@@ -167,9 +167,12 @@ describe('Fixes Verification Test Suite', () => {
     expect(promoted).toBeDefined();
     expect(promoted.isSymbolicLink).toBe(false);
     expect(promoted.symbolicTargetId).toBeUndefined();
+    // Synced properties from target node must take precedence over stale link data
     expect(promoted.title).toBe('Target Block Title');
-    expect(promoted.content).toBe('https://example.com/asset.png');
-    expect(promoted.metadata?.mediaUrl).toBe('https://example.com/asset.png');
+    expect(promoted.content).toBe('https://example.com/asset-v2.png');
+    expect(promoted.metadata?.mediaUrl).toBe('https://example.com/asset-v2.png');
+    expect(promoted.metadata?.author).toBe('origin-author');
+    expect(promoted.metadata?.linkProp).toBe('link-prop');
   });
 
   it('AtollStore.removeFromVault immutably removes the target node from state.vault and notifies subscribers', () => {
@@ -332,6 +335,42 @@ describe('Fixes Verification Test Suite', () => {
 
     // Verify it did not auto-create sample nodes on mount
     expect(Object.keys(globalStore.getState().nodes).length).toBe(0);
+
+    const instance = getGlobalFlowInstance();
+    expect(instance).toBeDefined();
+
+    const setViewportSpy = vi.spyOn(instance!, 'setViewport');
+    const fitViewSpy = vi.spyOn(instance!, 'fitView');
+
+    // 1. Modifying node in same subcanvas (subcanvasId: undefined -> no change)
+    await act(async () => {
+      globalStore.addNode({
+        id: 'canvas-test-node',
+        type: 'memo',
+        x: 100,
+        y: 100,
+        width: 200,
+        height: 100,
+      });
+    });
+
+    // Viewport restoration must NOT be called for store changes within the same canvas
+    expect(setViewportSpy).not.toHaveBeenCalled();
+    expect(fitViewSpy).not.toHaveBeenCalled();
+
+    // 2. Switching to a child subcanvas (currentSubcanvasId changes)
+    const subId = globalStore.createSubcanvas('Project Alpha Sub');
+    await act(async () => {
+      globalStore.enterSubcanvas(subId);
+    });
+
+    // Allow the 50ms setTimeout in AtollCanvas viewport restoration to execute
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    });
+
+    // Viewport restoration must have been called upon subcanvas switch
+    expect(setViewportSpy.mock.calls.length + fitViewSpy.mock.calls.length).toBeGreaterThan(0);
 
     await act(async () => {
       root.unmount();
