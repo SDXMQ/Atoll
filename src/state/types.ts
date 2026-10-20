@@ -51,7 +51,7 @@ export interface AtollNode {
   height: number;
   title?: string;
   content?: string;
-  subcanvasId?: string;
+  subcanvasId?: string | null;
   parentSubcanvasId?: string | null;
   stackId?: string;
   isSymbolicLink?: boolean;
@@ -141,10 +141,12 @@ export interface IAtollStore {
   ejectNodeToParent(nodeId: string): void;
   stashToVault(nodeId: string): void;
   restoreFromVault(nodeId: string, targetPosition: Point): void;
+  removeFromVault(nodeId: string): void;
   setViewport(x: number, y: number, zoom: number): void;
   setViewport(viewport: Viewport): void;
   createSubcanvas(title: string, parentSubcanvasId?: string | null): string;
   removeSubcanvas(subcanvasId: string): void;
+  renameSubcanvas(subcanvasId: string, title: string): void;
   hydrate(state: Partial<AtollState>): void;
   resetToDefault(): void;
   subscribe(listener: (state: AtollState) => void): () => void;

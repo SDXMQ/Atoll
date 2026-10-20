@@ -60,10 +60,7 @@ export function BalloonVault() {
   };
 
   const handlePermanentlyDelete = (nodeId: string) => {
-    const currentVault = Array.isArray(storeState.vault) ? [...storeState.vault] : [];
-    const nextVault = currentVault.filter((n) => n.id !== nodeId);
-    (storeInstance as any).state.vault = nextVault;
-    (storeInstance as any).notify();
+    storeInstance.removeFromVault(nodeId);
     toast.success('보관함에서 영구 삭제되었습니다.');
   };
 

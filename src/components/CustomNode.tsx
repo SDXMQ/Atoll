@@ -66,6 +66,10 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     nodeData.isSymbolicLink && targetNode?.content !== undefined
       ? targetNode.content
       : nodeData.content || '';
+  const effectiveMediaUrl =
+    nodeData.isSymbolicLink && targetNode
+      ? ((targetNode.metadata?.mediaUrl as string) || targetNode.content || '')
+      : ((nodeData.metadata?.mediaUrl as string) || nodeData.content || '');
 
   // Title edit state
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -86,9 +90,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
   // Media URL edit state
   const [isEditingMedia, setIsEditingMedia] = useState(false);
-  const [mediaUrl, setMediaUrl] = useState(
-    (nodeData.metadata?.mediaUrl as string) || nodeData.content || ''
-  );
+  const [mediaUrl, setMediaUrl] = useState(effectiveMediaUrl);
 
   // Code runner state
   const [isRunning, setIsRunning] = useState(false);
@@ -162,10 +164,11 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
   useEffect(() => {
     setContent(effectiveContent);
-    if (nodeData.metadata?.mediaUrl) {
-      setMediaUrl(nodeData.metadata.mediaUrl as string);
-    }
-  }, [effectiveContent, nodeData.metadata]);
+  }, [effectiveContent]);
+
+  useEffect(() => {
+    setMediaUrl(effectiveMediaUrl);
+  }, [effectiveMediaUrl]);
 
   useEffect(() => {
     if (isEditingTitle && titleInputRef.current) {
@@ -219,14 +222,17 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       }
 
       // If this block is linked to a subcanvas, keep subcanvas title synchronized
-      const childSubId = (nodeData.metadata?.childSubcanvasId as string) || `subcanvas-for-${id}`;
-      if (store.subcanvases?.[childSubId]) {
-        const sub = store.subcanvases[childSubId];
-        (storeInstance as any).state.subcanvases[childSubId] = {
-          ...sub,
-          title: newTitle,
-        };
-        (storeInstance as any).notify();
+      const candidateSubIds = [
+        nodeData.metadata?.childSubcanvasId as string | undefined,
+        `subcanvas-${id}`,
+        `subcanvas-for-${id}`,
+      ].filter(Boolean) as string[];
+
+      for (const childSubId of candidateSubIds) {
+        if (store.subcanvases?.[childSubId]) {
+          storeInstance.renameSubcanvas(childSubId, newTitle);
+          break;
+        }
       }
 
       toast.success('제목이 수정되었습니다.');
@@ -375,6 +381,8 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
   const saveMediaUrl = () => {
     setIsEditingMedia(false);
+    const rootTargetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
+
     storeInstance.addNode({
       ...nodeData,
       id,
@@ -384,6 +392,34 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         mediaUrl,
       },
     });
+
+    if (nodeData.isSymbolicLink && nodeData.symbolicTargetId) {
+      const target = store.nodes[nodeData.symbolicTargetId];
+      if (target) {
+        storeInstance.addNode({
+          ...target,
+          content: mediaUrl,
+          metadata: {
+            ...target.metadata,
+            mediaUrl,
+          },
+        });
+      }
+    }
+
+    for (const other of Object.values(store.nodes)) {
+      if (other.id !== id && other.isSymbolicLink && other.symbolicTargetId === rootTargetId) {
+        storeInstance.addNode({
+          ...other,
+          content: mediaUrl,
+          metadata: {
+            ...other.metadata,
+            mediaUrl,
+          },
+        });
+      }
+    }
+
     toast.success('미디어 링크가 업데이트되었습니다.');
   };
 
@@ -501,7 +537,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     storeInstance.addNode({
       ...nodeData,
       id: linkId,
-      subcanvasId: destSubId ?? undefined,
+      subcanvasId: destSubId,
       x: 200 + Math.random() * 80,
       y: 150 + Math.random() * 80,
       title: nodeData.title,

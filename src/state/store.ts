@@ -48,9 +48,11 @@ export class AtollStore {
    */
   addNode(node: AtollNode): void {
     const subcanvasId =
-      node.subcanvasId !== undefined
-        ? node.subcanvasId
-        : (this.state.currentSubcanvasId ?? undefined);
+      node.subcanvasId === null
+        ? undefined
+        : node.subcanvasId !== undefined
+          ? node.subcanvasId
+          : (this.state.currentSubcanvasId ?? undefined);
 
     const newNode: AtollNode = {
       ...node,
@@ -90,6 +92,23 @@ export class AtollStore {
     const nextNodes = { ...this.state.nodes };
     const targetNode = nextNodes[nodeId];
     delete nextNodes[nodeId];
+
+    // Promote orphan symbolic links targeting the deleted node into independent nodes
+    for (const [id, node] of Object.entries(nextNodes)) {
+      if (node.isSymbolicLink && node.symbolicTargetId === nodeId) {
+        nextNodes[id] = {
+          ...node,
+          title: node.title !== undefined ? node.title : targetNode?.title,
+          content: node.content !== undefined ? node.content : targetNode?.content,
+          metadata:
+            node.metadata || targetNode?.metadata
+              ? { ...(targetNode?.metadata || {}), ...(node.metadata || {}) }
+              : node.metadata,
+          isSymbolicLink: false,
+          symbolicTargetId: undefined,
+        };
+      }
+    }
     this.state.nodes = nextNodes;
 
     // 1. Cascading edge cleanup
@@ -404,6 +423,23 @@ export class AtollStore {
   }
 
   /**
+   * Renames a subcanvas title immutably.
+   */
+  renameSubcanvas(subcanvasId: string, title: string): void {
+    if (!this.state.subcanvases || !this.state.subcanvases[subcanvasId]) {
+      return;
+    }
+    this.state.subcanvases = {
+      ...this.state.subcanvases,
+      [subcanvasId]: {
+        ...this.state.subcanvases[subcanvasId],
+        title,
+      },
+    };
+    this.notify();
+  }
+
+  /**
    * Drills down into target subcanvas workspace.
    */
   enterSubcanvas(subcanvasId: string): void {
@@ -486,6 +522,15 @@ export class AtollStore {
       subcanvasId: this.state.currentSubcanvasId ?? undefined,
       stackId: undefined,
     });
+  }
+
+  /**
+   * Permanently removes a stashed card from vault.
+   */
+  removeFromVault(nodeId: string): void {
+    const currentVault = Array.isArray(this.state.vault) ? this.state.vault : [];
+    this.state.vault = currentVault.filter((node) => node.id !== nodeId);
+    this.notify();
   }
 
   /**
