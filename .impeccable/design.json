@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-28T06:01:00.000Z",
+  "title": "Design System: Atoll",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Deep Slate Navy",
+        "canonical": "#27374D",
+        "tonalRamp": ["#0f1721", "#1b2737", "#27374D", "#3e536d", "#5c7492", "#849ab5", "#b4c4d7", "#e7edf4"]
+      },
+      "secondary": {
+        "role": "secondary",
+        "displayName": "Steel Horizon",
+        "canonical": "#526D82",
+        "tonalRamp": ["#202c35", "#354857", "#526D82", "#6e8b9f", "#8fa7b9", "#b3c4d2", "#d9e2eb", "#f2f5f8"]
+      },
+      "neutral-muted": {
+        "role": "neutral",
+        "displayName": "Misty Spray",
+        "canonical": "#9DB2BF",
+        "tonalRamp": ["#3b4850", "#54646e", "#70828d", "#9DB2BF", "#b8c7cf", "#d2dce2", "#e8edf0", "#f6f8f9"]
+      },
+      "neutral-border": {
+        "role": "neutral",
+        "displayName": "Sand Pale",
+        "canonical": "#DDE6ED",
+        "tonalRamp": ["#5a646c", "#78838c", "#9aa4ad", "#bdc6cd", "#DDE6ED", "#eaeff3", "#f4f7f9", "#fafbfc"]
+      },
+      "neutral-bg": {
+        "role": "neutral",
+        "displayName": "Foam White",
+        "canonical": "#F8FAFC",
+        "tonalRamp": ["#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9", "#F8FAFC", "#ffffff", "#ffffff"]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Pure Paper White",
+        "canonical": "#FFFFFF",
+        "tonalRamp": ["#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9", "#f8fafc", "#fcfdfe", "#ffffff", "#ffffff"]
+      },
+      "accent-cyan": {
+        "role": "tertiary",
+        "displayName": "Link Cyan",
+        "canonical": "#0284c7",
+        "tonalRamp": ["#0c3b53", "#075985", "#0284c7", "#38bdf8", "#7dd3fc", "#bae6fd", "#e0f2fe", "#f0f9ff"]
+      },
+      "accent-amber": {
+        "role": "tertiary",
+        "displayName": "Code Amber",
+        "canonical": "#d97706",
+        "tonalRamp": ["#451a03", "#78350f", "#b45309", "#d97706", "#f59e0b", "#fbbf24", "#fde68a", "#fffbeb"]
+      },
+      "accent-purple": {
+        "role": "tertiary",
+        "displayName": "Portal Purple",
+        "canonical": "#7c3aed",
+        "tonalRamp": ["#2e1065", "#4c1d95", "#6d28d9", "#7c3aed", "#8b5cf6", "#a78bfa", "#c4b5fd", "#f5f3ff"]
+      },
+      "accent-rose": {
+        "role": "tertiary",
+        "displayName": "Disconnect Rose",
+        "canonical": "#e11d48",
+        "tonalRamp": ["#4c0519", "#881337", "#be123c", "#e11d48", "#f43f5e", "#fb7185", "#fda4af", "#fff1f2"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display Mono", "purpose": "Hero branding and major milestone headers." },
+      "headline": { "displayName": "Headline Sans", "purpose": "Modal, drawer, and subcanvas titles." },
+      "title": { "displayName": "Title Sans", "purpose": "Card headers and dialog section labels." },
+      "body": { "displayName": "Body Sans", "purpose": "Idea notes, card content, and descriptions." },
+      "label": { "displayName": "Label Mono", "purpose": "Node type badges, wire port tags, and shortcuts." }
+    },
+    "shadows": [
+      { "name": "card-rest", "value": "0 1px 2px 0 rgba(0, 0, 0, 0.05)", "purpose": "Cards flush at rest on the canvas plane." },
+      { "name": "card-hover", "value": "0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1)", "purpose": "Subtle elevation lift on pointer hover." },
+      { "name": "selection-ring", "value": "0 0 0 2px rgba(39, 55, 77, 0.2)", "purpose": "Active focus indicator for selected nodes." },
+      { "name": "glass-hud", "value": "0 4px 6px -1px rgba(0, 0, 0, 0.05)", "purpose": "Translucent HUD controls and navigation bar." },
+      { "name": "port-glow", "value": "0 4px 6px -1px rgba(0, 0, 0, 0.15)", "purpose": "4-way anchor handle elevation." }
+    ],
+    "motion": [
+      { "name": "ease-out-expo", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Snappy, decisive deceleration for node dragging and positioning." },
+      { "name": "ease-parabolic", "value": "cubic-bezier(0.34, 1.56, 0.64, 1)", "purpose": "Tactile magnetic snap spring for card docking." },
+      { "name": "duration-fast", "value": "150ms", "purpose": "Hover, port scale, and micro feedback." },
+      { "name": "duration-normal", "value": "260ms", "purpose": "Card docking snap and modal transitions." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary action button for key commitments and primary calls to action.",
+      "html": "<button class=\"ds-btn-primary\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M5 12h14M12 5l7 7-7 7\"/></svg><span>저장 및 적용</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background-color: #27374D; color: #FFFFFF; font-family: 'Pretendard', sans-serif; font-size: 13px; font-weight: 500; height: 36px; padding: 0 14px; border-radius: 3px; border: none; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), transform 150ms; } .ds-btn-primary:hover { background-color: #526D82; } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary .ds-icon { width: 14px; height: 14px; stroke-width: 2; }"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "Secondary or standard surface button with crisp 1px border.",
+      "html": "<button class=\"ds-btn-default\"><span>캔버스 이동</span></button>",
+      "css": ".ds-btn-default { display: inline-flex; align-items: center; justify-content: center; gap: 6px; background-color: #FFFFFF; color: #27374D; font-family: 'Pretendard', sans-serif; font-size: 13px; font-weight: 500; height: 36px; padding: 0 14px; border-radius: 3px; border: 1px solid #DDE6ED; cursor: pointer; transition: background-color 150ms, border-color 150ms; } .ds-btn-default:hover { background-color: rgba(221, 230, 237, 0.7); border-color: rgba(157, 178, 191, 0.6); } .ds-btn-default:active { transform: scale(0.98); }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Subtle borderless button for tertiary actions and utility headers.",
+      "html": "<button class=\"ds-btn-ghost\"><span>옵션 더보기</span></button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; background-color: transparent; color: #526D82; font-family: 'Pretendard', sans-serif; font-size: 12px; font-weight: 500; height: 32px; padding: 0 10px; border-radius: 3px; border: none; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-btn-ghost:hover { background-color: rgba(221, 230, 237, 0.6); color: #27374D; }"
+    },
+    {
+      "name": "Card Memo Node",
+      "kind": "card",
+      "refersTo": "card-block",
+      "description": "Standard idea card node on the 2D infinite canvas with 4-way connection handles.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-handle ds-handle-top\"></div><div class=\"ds-card-handle ds-handle-right\"></div><div class=\"ds-card-handle ds-handle-bottom\"></div><div class=\"ds-card-handle ds-handle-left\"></div><div class=\"ds-card-header\"><span class=\"ds-badge-type\">MEMO</span><span class=\"ds-card-title\">새 아이디어 블럭</span></div><p class=\"ds-card-body\">2D 공간 캔버스 위에서 아이디어를 자유롭게 기록하고 서로 연결합니다.</p></div>",
+      "css": ".ds-card { position: relative; width: 260px; padding: 14px; background: #FFFFFF; border: 1px solid #DDE6ED; border-radius: 3px; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); font-family: 'Pretendard', sans-serif; transition: border-color 150ms, box-shadow 150ms; } .ds-card:hover { border-color: #9DB2BF; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1); } .ds-card.selected { border-color: #27374D; box-shadow: 0 0 0 2px rgba(39, 55, 77, 0.2); } .ds-card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #DDE6ED; } .ds-badge-type { font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 600; color: #526D82; letter-spacing: 0.05em; } .ds-card-title { font-size: 13px; font-weight: 600; color: #27374D; } .ds-card-body { font-size: 12px; line-height: 1.5; color: #526D82; margin: 0; } .ds-card-handle { position: absolute; width: 14px; height: 14px; background: #27374D; border: 2px solid #FFFFFF; border-radius: 50%; opacity: 0; transition: opacity 150ms, transform 150ms; cursor: pointer; } .ds-card:hover .ds-card-handle { opacity: 1; } .ds-card-handle:hover { transform: scale(1.25); background: #526D82; } .ds-handle-top { top: 0; left: 50%; transform: translate(-50%, -50%); } .ds-handle-right { top: 50%; right: 0; transform: translate(50%, -50%); } .ds-handle-bottom { bottom: 0; left: 50%; transform: translate(-50%, 50%); } .ds-handle-left { top: 50%; left: 0; transform: translate(-50%, -50%); }"
+    },
+    {
+      "name": "Input Field",
+      "kind": "input",
+      "refersTo": "input-text",
+      "description": "Single-line textual input for titles, urls, or quick search queries.",
+      "html": "<input type=\"text\" class=\"ds-input\" placeholder=\"아이디어 내용 입력...\" />",
+      "css": ".ds-input { width: 100%; height: 36px; background-color: #FFFFFF; color: #27374D; font-family: 'Pretendard', sans-serif; font-size: 13px; border: 1px solid #DDE6ED; border-radius: 3px; padding: 0 12px; outline: none; transition: border-color 150ms, box-shadow 150ms; } .ds-input::placeholder { color: #9DB2BF; } .ds-input:focus { border-color: #526D82; box-shadow: 0 0 0 1px rgba(82, 109, 130, 0.3); }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "description": "Functional status and type classifier chip.",
+      "html": "<span class=\"ds-badge ds-badge-cyan\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/></svg><span>심볼릭 링크</span></span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 3px; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500; border: 1px solid transparent; } .ds-badge .ds-icon { width: 11px; height: 11px; } .ds-badge-cyan { background-color: rgba(2, 132, 199, 0.1); border-color: rgba(2, 132, 199, 0.25); color: #0284c7; } .ds-badge-amber { background-color: rgba(217, 119, 6, 0.1); border-color: rgba(217, 119, 6, 0.25); color: #b45309; } .ds-badge-purple { background-color: rgba(124, 58, 237, 0.1); border-color: rgba(124, 58, 237, 0.25); color: #7c3aed; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Minimalist Thought Studio",
+    "overview": "Atoll's visual world is designed as an intellectual atelier—a clean, distraction-free spatial environment where fragmented thoughts, conceptual diagrams, and executable code prototypes cohere into structured knowledge. Rooted in the quiet, disciplined precision of Swiss modernism and maritime cartography, the interface recedes to let ideas lead, avoiding the playful gamification, bubbly cartoon cards, and aggressive neon gradients common in casual whiteboard tools.\n\nThe interface balances sharp, micro-radiused geometry (3px to 4px) with subtle Tactile Liquid Glass accents. Floating HUD elements, contextual drawers, and modal overlays utilize soft backdrop blurs and hair-thin borders to hover lightly above an expansive 24px dot-matrix canvas ocean. When elements connect or dock, they snap with crisp mechanical feedback, imparting a tangible, high-reliability tactile quality.",
+    "keyCharacteristics": [
+      "24px Dot Matrix Ocean: An infinite, calming canvas background (#F8FAFC) with subtle cartographic grid dots (rgba(82, 109, 130, 0.22)).",
+      "Tactile Liquid Glass Layers: Translucent HUD containers and menus with crisp 1px borders (#DDE6ED) and gentle backdrop diffusion.",
+      "Micro-Radius Precision: Deliberate 3px and 4px corner radii evoking engineering schematics and laboratory index cards.",
+      "Oceanic Slate Palette: A restrained palette of deep navy, slate horizon, misty spray, and pure paper whites.",
+      "Mechanical Snappy Feedback: 150ms to 260ms transitions for drag, magnetic docking, and wire anchor connections."
+    ],
+    "rules": [
+      {
+        "name": "The 10% Ocean Horizon Rule",
+        "body": "Deep Slate Navy (#27374D) is restricted to strictly <=10% of any visible viewport surface. It acts solely as an intentional signal—such as an active wire port, focus ring, or key call-to-action. The remaining 90% must breathe as calm, low-contrast canvas space (#F8FAFC) and crisp paper white (#FFFFFF).",
+        "section": "colors"
+      },
+      {
+        "name": "The Functional Chromatic Restraint Rule",
+        "body": "Chromatic accent colors (Cyan, Amber, Purple, Rose) are prohibited from serving as ambient decoration. Every chromatic splash must correspond 1:1 with an operational status or node type metadata.",
+        "section": "colors"
+      },
+      {
+        "name": "The Monospace Anchor Rule",
+        "body": "System metadata, port status labels, keyboard shortcut chips, node classification badges, and code editors must always render in JetBrains Mono. Human narrative and thought descriptions render in Pretendard.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-at-Rest Rule",
+        "body": "All canvas nodes rest flush against the plane. Heavy shadows only appear during active dragging or when an element elevates into a floating drawer or modal dialog.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Form-Follows-Physics Rule",
+        "body": "Movable spatial containers and logical blocks must maintain crisp 3px/4px rectangular geometry. Perfectly round circles (rounded-full) are reserved exclusively for connection ports and interactive touchpoints.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do honor the 24px dot-matrix grid alignment to ensure spatial order and clean visual hierarchy.",
+      "Do enforce tight 3px and 4px corner radii on cards, inputs, and buttons to preserve engineering precision.",
+      "Do limit Deep Slate Navy (#27374D) to <=10% of viewport area for intentional interactive focus.",
+      "Do render technical metadata, shortcuts, coordinates, and code in JetBrains Mono.",
+      "Do keep hover and docking snap transitions between 150ms and 260ms for crisp, mechanical responsiveness."
+    ],
+    "donts": [
+      "Don't introduce heavy, diffuse 20px+ drop shadows on cards at rest; keep resting surfaces flush.",
+      "Don't use saturated neon or candy colors for generic decoration.",
+      "Don't use large pill or 16px+ mobile radii on standard canvas blocks.",
+      "Don't leave connection ports permanently visible with high contrast; keep them subdued until hover or selection.",
+      "Don't violate the z-index hierarchy: Canvas (0–20) < HUD & Drawers (200–450) < Landing Capture (600)."
+    ]
+  }
+}
