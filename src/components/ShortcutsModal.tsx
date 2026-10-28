@@ -14,6 +14,8 @@ interface ShortcutsModalProps {
 }
 
 const SHORTCUTS = [
+  { keys: ['⌘/Ctrl', 'Z'], desc: '실행 취소 (Undo)' },
+  { keys: ['⌘/Ctrl', '⇧', 'Z'], desc: '다시 실행 (Redo)' },
   { keys: ['Enter'], desc: '생각 저장 / 입력 컨펌' },
   { keys: ['Shift', '+', 'Enter'], desc: '본문 줄바꿈' },
   { keys: ['Tab', '/', 'Alt+Tab'], desc: '제목 ↔ 본문 이동' },

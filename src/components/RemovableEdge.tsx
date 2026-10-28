@@ -1,6 +1,7 @@
 import { BaseEdge, EdgeLabelRenderer, EdgeProps, getBezierPath } from '@xyflow/react';
 import { X } from 'lucide-react';
 import { useAtollStoreInstance } from '../hooks/useAtollStore';
+import { toast } from 'sonner';
 
 export function RemovableEdge({
   id,
@@ -50,6 +51,14 @@ export function RemovableEdge({
             onClick={(e) => {
               e.stopPropagation();
               storeInstance.removeEdge(id);
+              toast.success('연결선이 끊어졌습니다.', {
+                action: {
+                  label: '실행 취소',
+                  onClick: () => {
+                    storeInstance.undo();
+                  },
+                },
+              });
             }}
             title="연결 끊기"
             className="w-4 h-4 rounded-full bg-white border border-[#DDE6ED] hover:border-rose-400 hover:bg-rose-50 text-[#526D82] hover:text-rose-600 flex items-center justify-center transition-transform hover:scale-110 shadow-2xs cursor-pointer"

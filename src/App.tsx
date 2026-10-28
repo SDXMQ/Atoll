@@ -1,15 +1,61 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { AtollCanvas } from './components/AtollCanvas';
 import { TopNavbar } from './components/TopNavbar';
 import { QuickCaptureBar } from './components/QuickCaptureBar';
 import { BalloonVault } from './components/BalloonVault';
 import { LandingCapture } from './components/LandingCapture';
 import { MobileFAB } from './components/MobileFAB';
-import { Toaster } from 'sonner';
+import { useAtollStoreInstance } from './hooks/useAtollStore';
+import { Toaster, toast } from 'sonner';
 
 export default function App() {
   const [showLanding, setShowLanding] = useState(true);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const storeInstance = useAtollStoreInstance();
+
+  // Global Keyboard Shortcuts (Undo: Cmd/Ctrl+Z, Redo: Cmd/Ctrl+Shift+Z or Ctrl+Y)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Do not hijack undo/redo when user is typing in form inputs, textareas, or contentEditable
+      const active = document.activeElement;
+      const isEditing =
+        active &&
+        (active.tagName === 'INPUT' ||
+          active.tagName === 'TEXTAREA' ||
+          (active as HTMLElement).isContentEditable);
+
+      if (isEditing) {
+        return;
+      }
+
+      const isMac =
+        typeof navigator !== 'undefined' &&
+        /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+      const isCmdOrCtrl = isMac ? e.metaKey : e.ctrlKey;
+
+      if (isCmdOrCtrl && e.key.toLowerCase() === 'z') {
+        if (e.shiftKey) {
+          e.preventDefault();
+          if (storeInstance.redo()) {
+            toast.info('다시 실행했습니다.');
+          }
+        } else {
+          e.preventDefault();
+          if (storeInstance.undo()) {
+            toast.info('작업을 취소했습니다.');
+          }
+        }
+      } else if (isCmdOrCtrl && e.key.toLowerCase() === 'y' && !isMac) {
+        e.preventDefault();
+        if (storeInstance.redo()) {
+          toast.info('다시 실행했습니다.');
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [storeInstance]);
 
   return (
     <div
@@ -39,7 +85,7 @@ export default function App() {
         position="top-right"
         toastOptions={{
           className:
-            '!bg-white !text-[#27374D] !border-[#DDE6ED] !shadow-xl !rounded-xl !text-xs',
+            '!bg-white !text-[#27374D] !border-[#DDE6ED] !shadow-xl !rounded-[4px] !text-xs',
         }}
       />
     </div>

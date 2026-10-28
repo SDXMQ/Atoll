@@ -15,6 +15,10 @@ export class AtollStore {
   private state: AtollState;
   private listeners: Array<(state: AtollState) => void> = [];
   private subcanvasParentMap: Map<string, string | null> = new Map();
+  private undoStack: AtollState[] = [];
+  private redoStack: AtollState[] = [];
+  private readonly maxHistorySize = 50;
+  private isBatching = false;
 
   constructor(initialState?: Partial<AtollState>) {
     this.state = {
@@ -47,6 +51,7 @@ export class AtollStore {
    * If node.subcanvasId is omitted and store is inside a subcanvas, assigns active subcanvasId.
    */
   addNode(node: AtollNode): void {
+    this.pushHistory();
     const existingNode = this.state.nodes[node.id];
     const subcanvasId =
       node.subcanvasId === null
@@ -106,6 +111,7 @@ export class AtollStore {
     if (!this.state.nodes[nodeId]) {
       return; // Safe no-op for non-existent node
     }
+    this.pushHistory();
 
     const nextNodes = { ...this.state.nodes };
     const targetNode = nextNodes[nodeId];
@@ -201,6 +207,7 @@ export class AtollStore {
   updateNodePosition(nodeId: string, x: number, y: number): void {
     const node = this.state.nodes[nodeId];
     if (!node) return;
+    this.pushHistory();
 
     this.state.nodes = {
       ...this.state.nodes,
@@ -224,6 +231,7 @@ export class AtollStore {
    * Adds an edge with bidirectional field normalization (source/target <-> from/to).
    */
   addEdge(edge: AtollEdge): void {
+    this.pushHistory();
     const sourceId = edge.sourceNodeId ?? edge.fromNodeId ?? '';
     const sourceP = edge.sourcePort ?? edge.fromPort ?? 'right';
     const targetId = edge.targetNodeId ?? edge.toNodeId ?? '';
@@ -257,6 +265,7 @@ export class AtollStore {
    */
   removeEdge(edgeId: string): void {
     if (!this.state.edges[edgeId]) return;
+    this.pushHistory();
 
     const nextEdges = { ...this.state.edges };
     delete nextEdges[edgeId];
@@ -268,6 +277,7 @@ export class AtollStore {
    * Combines ordered node IDs into a compound vertical stack.
    */
   combineToStack(stackId: string, nodeIds: string[]): void {
+    this.pushHistory();
     if (!nodeIds || nodeIds.length === 0) {
       this.state.stacks = {
         ...this.state.stacks,
@@ -317,6 +327,7 @@ export class AtollStore {
   detachFromStack(stackId: string, nodeId: string, newPosition: Point): void {
     const stack = this.state.stacks[stackId];
     if (!stack) return;
+    this.pushHistory();
 
     const remainingIds = stack.nodeIds.filter((id) => id !== nodeId);
     const nextStacks = { ...this.state.stacks };
@@ -373,6 +384,7 @@ export class AtollStore {
    * Creates a new subcanvas and links parent-child relationships.
    */
   createSubcanvas(title: string, parentSubcanvasId?: string | null): string {
+    this.pushHistory();
     const id = `subcanvas-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const parentId =
       parentSubcanvasId !== undefined
@@ -398,6 +410,7 @@ export class AtollStore {
    */
   removeSubcanvas(subcanvasId: string): void {
     if (!this.state.subcanvases?.[subcanvasId]) return;
+    this.pushHistory();
 
     const parentId =
       this.state.subcanvases[subcanvasId]?.parentSubcanvasId ??
@@ -447,6 +460,7 @@ export class AtollStore {
     if (!this.state.subcanvases || !this.state.subcanvases[subcanvasId]) {
       return;
     }
+    this.pushHistory();
     this.state.subcanvases = {
       ...this.state.subcanvases,
       [subcanvasId]: {
@@ -493,6 +507,7 @@ export class AtollStore {
     if (!node || !node.subcanvasId) {
       return; // Safe no-op if node does not exist or is already at root
     }
+    this.pushHistory();
 
     const currentSubId = node.subcanvasId;
     const parentSubId =
@@ -518,9 +533,10 @@ export class AtollStore {
     const node = this.state.nodes[nodeId];
     if (!node) return;
 
-    this.removeNode(nodeId);
-    this.state.vault = [...this.state.vault, node];
-    this.notify();
+    this.batch(() => {
+      this.removeNode(nodeId);
+      this.state.vault = [...this.state.vault, node];
+    });
   }
 
   /**
@@ -531,14 +547,15 @@ export class AtollStore {
     if (idx === -1) return;
 
     const node = this.state.vault[idx];
-    this.state.vault = this.state.vault.filter((_, i) => i !== idx);
-
-    this.addNode({
-      ...node,
-      x: targetPosition.x,
-      y: targetPosition.y,
-      subcanvasId: this.state.currentSubcanvasId ?? undefined,
-      stackId: undefined,
+    this.batch(() => {
+      this.state.vault = this.state.vault.filter((_, i) => i !== idx);
+      this.addNode({
+        ...node,
+        x: targetPosition.x,
+        y: targetPosition.y,
+        subcanvasId: this.state.currentSubcanvasId ?? undefined,
+        stackId: undefined,
+      });
     });
   }
 
@@ -549,6 +566,8 @@ export class AtollStore {
     const currentVault: AtollNode[] = Array.isArray(this.state.vault)
       ? this.state.vault
       : Object.values(this.state.vault || {});
+    if (!currentVault.some((node) => node.id === nodeId)) return;
+    this.pushHistory();
     this.state.vault = currentVault.filter((node) => node.id !== nodeId);
     this.notify();
   }
@@ -616,6 +635,7 @@ export class AtollStore {
    * Resets the store back to a clean blank state.
    */
   resetToDefault(): void {
+    this.pushHistory();
     this.state = {
       currentSubcanvasId: null,
       nodes: {},
@@ -639,7 +659,113 @@ export class AtollStore {
     };
   }
 
+  /**
+   * Undoes the last mutating action. Returns true if an action was undone.
+   */
+  undo(): boolean {
+    if (this.undoStack.length === 0) return false;
+    const previousState = this.undoStack.pop()!;
+    this.redoStack.push({
+      currentSubcanvasId: this.state.currentSubcanvasId,
+      nodes: this.state.nodes,
+      edges: this.state.edges,
+      stacks: this.state.stacks,
+      vault: this.state.vault,
+      viewport: this.state.viewport,
+      subcanvases: this.state.subcanvases,
+    });
+    if (this.redoStack.length > this.maxHistorySize) {
+      this.redoStack.shift();
+    }
+    this.state = previousState;
+    this.rebuildSubcanvasParentMap();
+    this.notify();
+    return true;
+  }
+
+  /**
+   * Redoes the last undone action. Returns true if an action was redone.
+   */
+  redo(): boolean {
+    if (this.redoStack.length === 0) return false;
+    const nextState = this.redoStack.pop()!;
+    this.undoStack.push({
+      currentSubcanvasId: this.state.currentSubcanvasId,
+      nodes: this.state.nodes,
+      edges: this.state.edges,
+      stacks: this.state.stacks,
+      vault: this.state.vault,
+      viewport: this.state.viewport,
+      subcanvases: this.state.subcanvases,
+    });
+    if (this.undoStack.length > this.maxHistorySize) {
+      this.undoStack.shift();
+    }
+    this.state = nextState;
+    this.rebuildSubcanvasParentMap();
+    this.notify();
+    return true;
+  }
+
+  canUndo(): boolean {
+    return this.undoStack.length > 0;
+  }
+
+  canRedo(): boolean {
+    return this.redoStack.length > 0;
+  }
+
+  clearHistory(): void {
+    this.undoStack = [];
+    this.redoStack = [];
+  }
+
+  /**
+   * Groups multiple store mutations into a single undoable transaction.
+   */
+  batch(fn: () => void): void {
+    if (this.isBatching) {
+      fn();
+      return;
+    }
+    this.pushHistory();
+    this.isBatching = true;
+    try {
+      fn();
+    } finally {
+      this.isBatching = false;
+      this.notify();
+    }
+  }
+
+  private pushHistory(): void {
+    if (this.isBatching) return;
+    this.undoStack.push({
+      currentSubcanvasId: this.state.currentSubcanvasId,
+      nodes: this.state.nodes,
+      edges: this.state.edges,
+      stacks: this.state.stacks,
+      vault: this.state.vault,
+      viewport: this.state.viewport,
+      subcanvases: this.state.subcanvases,
+    });
+    if (this.undoStack.length > this.maxHistorySize) {
+      this.undoStack.shift();
+    }
+    this.redoStack = [];
+  }
+
+  private rebuildSubcanvasParentMap(): void {
+    this.subcanvasParentMap.clear();
+    if (this.state.subcanvases) {
+      for (const [id, sub] of Object.entries(this.state.subcanvases)) {
+        this.subcanvasParentMap.set(id, sub.parentSubcanvasId);
+      }
+    }
+  }
+
   private notify(): void {
+    if (this.isBatching) return;
     const currentState = this.getState();
     for (const listener of this.listeners) {
       listener(currentState);

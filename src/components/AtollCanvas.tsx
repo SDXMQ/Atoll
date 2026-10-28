@@ -364,32 +364,7 @@ export function AtollCanvas() {
       if (snapPreview) {
         finalX = snapPreview.x;
         finalY = snapPreview.y;
-
-        // 스냅 시 두 블럭 사이에 연결된 직접 엣지는 완전 제거하고, 외곽 접촉선은 자동 재배치
-        if (snapPreview.sourceHandle && snapPreview.targetHandle) {
-          const allEdges = Object.values(store.edges);
-          const { updatedEdges, removedEdgeIds, reroutedCount } = rerouteEdgesOnDock(allEdges, {
-            draggedNodeId: draggedNode.id,
-            draggedContactPort: snapPreview.sourceHandle,
-            targetNodeId: snapPreview.targetNodeId,
-            targetContactPort: snapPreview.targetHandle,
-          });
-
-          // 1. Remove direct connecting edges between docked blocks
-          for (const edgeId of removedEdgeIds) {
-            storeInstance.removeEdge(edgeId);
-          }
-
-          // 2. Update rerouted outer edges
-          if (reroutedCount > 0) {
-            for (const edge of updatedEdges) {
-              storeInstance.addEdge(edge);
-            }
-          }
-        }
       }
-
-      setSnapPreview(null);
 
       // Calculate total delta
       const startPos = dragStartPos.current || {
@@ -399,28 +374,57 @@ export function AtollCanvas() {
       const finalDx = finalX - startPos.x;
       const finalDy = finalY - startPos.y;
 
-      // Persist positions to store
-      if (isClusterDrag.current && clusterNodes.current.size > 1) {
-        for (const [id, initPos] of clusterNodes.current.entries()) {
-          const existing = store.nodes[id];
+      // Persist positions to store in a single undoable transaction
+      storeInstance.batch(() => {
+        if (snapPreview) {
+          // 스냅 시 두 블럭 사이에 연결된 직접 엣지는 완전 제거하고, 외곽 접촉선은 자동 재배치
+          if (snapPreview.sourceHandle && snapPreview.targetHandle) {
+            const allEdges = Object.values(store.edges);
+            const { updatedEdges, removedEdgeIds, reroutedCount } = rerouteEdgesOnDock(allEdges, {
+              draggedNodeId: draggedNode.id,
+              draggedContactPort: snapPreview.sourceHandle,
+              targetNodeId: snapPreview.targetNodeId,
+              targetContactPort: snapPreview.targetHandle,
+            });
+
+            // 1. Remove direct connecting edges between docked blocks
+            for (const edgeId of removedEdgeIds) {
+              storeInstance.removeEdge(edgeId);
+            }
+
+            // 2. Update rerouted outer edges
+            if (reroutedCount > 0) {
+              for (const edge of updatedEdges) {
+                storeInstance.addEdge(edge);
+              }
+            }
+          }
+        }
+
+        if (isClusterDrag.current && clusterNodes.current.size > 1) {
+          for (const [id, initPos] of clusterNodes.current.entries()) {
+            const existing = store.nodes[id];
+            if (existing) {
+              storeInstance.addNode({
+                ...existing,
+                x: initPos.x + finalDx,
+                y: initPos.y + finalDy,
+              });
+            }
+          }
+        } else {
+          const existing = store.nodes[draggedNode.id];
           if (existing) {
             storeInstance.addNode({
               ...existing,
-              x: initPos.x + finalDx,
-              y: initPos.y + finalDy,
+              x: finalX,
+              y: finalY,
             });
           }
         }
-      } else {
-        const existing = store.nodes[draggedNode.id];
-        if (existing) {
-          storeInstance.addNode({
-            ...existing,
-            x: finalX,
-            y: finalY,
-          });
-        }
-      }
+      });
+
+      setSnapPreview(null);
 
       const hasMoved = Math.abs(finalDx) > 5 || Math.abs(finalDy) > 5;
       if (typeof window !== 'undefined' && hasMoved) {

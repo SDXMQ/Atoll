@@ -688,16 +688,32 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       return;
     }
 
-    for (const edge of related) {
-      storeInstance.removeEdge(edge.id);
-    }
-    toast.success(`${related.length}개의 연결선이 끊어졌습니다.`);
+    storeInstance.batch(() => {
+      for (const edge of related) {
+        storeInstance.removeEdge(edge.id);
+      }
+    });
+    toast.success(`${related.length}개의 연결선이 끊어졌습니다.`, {
+      action: {
+        label: '실행 취소',
+        onClick: () => {
+          storeInstance.undo();
+        },
+      },
+    });
   };
 
   const handleDelete = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     storeInstance.removeNode(id);
-    toast.success('블럭이 삭제되었습니다.');
+    toast.success('블럭이 삭제되었습니다.', {
+      action: {
+        label: '실행 취소',
+        onClick: () => {
+          storeInstance.undo();
+        },
+      },
+    });
   };
 
   const handleDuplicate = (e?: React.MouseEvent) => {

@@ -150,6 +150,12 @@ export interface IAtollStore {
   hydrate(state: Partial<AtollState>): void;
   resetToDefault(): void;
   subscribe(listener: (state: AtollState) => void): () => void;
+  undo(): boolean;
+  redo(): boolean;
+  canUndo(): boolean;
+  canRedo(): boolean;
+  clearHistory(): void;
+  batch(fn: () => void): void;
 }
 
 export type AtollStore = IAtollStore;
