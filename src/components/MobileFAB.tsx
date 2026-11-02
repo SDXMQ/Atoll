@@ -43,33 +43,39 @@ export function MobileFAB() {
   return (
     <div className="fixed bottom-[88px] right-6 sm:hidden z-[450] flex flex-col items-end gap-3">
       {isOpen && (
-        <div className="flex flex-col gap-2 mb-1 animate-in slide-in-from-bottom-4 fade-in duration-200">
-          <button
-            onClick={() => handleAddNode('preview')}
-            className="flex items-center justify-center w-10 h-10 rounded-full bg-white border border-[#DDE6ED] shadow-sm text-[#526D82] active:bg-[#DDE6ED]/60"
-            aria-label="프리뷰 추가"
-          >
-            <Eye className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => handleAddNode('code')}
-            className="flex items-center justify-center w-10 h-10 rounded-full bg-white border border-[#DDE6ED] shadow-sm text-[#526D82] active:bg-[#DDE6ED]/60"
-            aria-label="코드 추가"
-          >
-            <Code2 className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => handleAddNode('memo')}
-            className="flex items-center justify-center w-10 h-10 rounded-full bg-white border border-[#DDE6ED] shadow-sm text-[#526D82] active:bg-[#DDE6ED]/60"
-            aria-label="메모 추가"
-          >
-            <FileText className="w-4 h-4" />
-          </button>
-        </div>
+        <ul className="flex flex-col gap-2 mb-1 list-none m-0 p-0 animate-in slide-in-from-bottom-4 fade-in duration-200">
+          <li>
+            <button
+              onClick={() => handleAddNode('preview')}
+              className="flex items-center justify-center w-10 h-10 rounded-full bg-white border border-[#DDE6ED] shadow-sm text-[#526D82] active:bg-[#DDE6ED]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
+              aria-label="프리뷰 추가"
+            >
+              <Eye className="w-4 h-4" />
+            </button>
+          </li>
+          <li>
+            <button
+              onClick={() => handleAddNode('code')}
+              className="flex items-center justify-center w-10 h-10 rounded-full bg-white border border-[#DDE6ED] shadow-sm text-[#526D82] active:bg-[#DDE6ED]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
+              aria-label="코드 추가"
+            >
+              <Code2 className="w-4 h-4" />
+            </button>
+          </li>
+          <li>
+            <button
+              onClick={() => handleAddNode('memo')}
+              className="flex items-center justify-center w-10 h-10 rounded-full bg-white border border-[#DDE6ED] shadow-sm text-[#526D82] active:bg-[#DDE6ED]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
+              aria-label="메모 추가"
+            >
+              <FileText className="w-4 h-4" />
+            </button>
+          </li>
+        </ul>
       )}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center justify-center w-12 h-12 rounded-full shadow-lg transition-transform duration-200 ${
+        className={`flex items-center justify-center w-12 h-12 rounded-full shadow-lg transition-transform duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] ${
           isOpen ? 'bg-[#526D82] text-white rotate-45' : 'bg-[#27374D] text-white'
         }`}
         aria-label="노드 추가 메뉴"

@@ -497,7 +497,7 @@ export function AtollCanvas() {
   );
 
   return (
-    <div className="w-full h-full bg-[#F8FAFC]">
+    <main className="w-full h-full bg-[#F8FAFC]" aria-label="아이디어 캔버스 작업 영역">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -592,7 +592,7 @@ export function AtollCanvas() {
               </span>
               <button
                 onClick={() => setIsMiniMapOpen(false)}
-                className="p-0.5 rounded hover:bg-[#DDE6ED]/60 text-[#9DB2BF] hover:text-[#27374D] transition-colors"
+                className="p-0.5 rounded hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
                 title="미니맵 닫기"
                 aria-label="미니맵 닫기"
               >
@@ -620,7 +620,7 @@ export function AtollCanvas() {
         {/* MiniMap Toggle Button (보관함 바로 왼쪽) */}
         <button
           onClick={() => setIsMiniMapOpen(!isMiniMapOpen)}
-          className={`fixed bottom-6 right-[128px] sm:right-[136px] z-[400] flex items-center justify-center w-9 h-9 rounded-[3px] border shadow-xs transition-all pointer-events-auto ${
+          className={`fixed bottom-6 right-[128px] sm:right-[136px] z-[400] flex items-center justify-center w-9 h-9 rounded-[3px] border shadow-xs transition-all pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] ${
             isMiniMapOpen
               ? 'bg-[#27374D] border-[#27374D] text-white shadow-sm'
               : 'bg-white hover:bg-[#DDE6ED]/60 border-[#DDE6ED] text-[#526D82] hover:text-[#27374D] hover:border-[#9DB2BF]'
@@ -631,7 +631,7 @@ export function AtollCanvas() {
           <MapIcon className="w-4 h-4" />
         </button>
       </ReactFlow>
-    </div>
+    </main>
   );
 }
 

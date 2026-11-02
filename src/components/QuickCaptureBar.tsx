@@ -194,18 +194,23 @@ export function QuickCaptureBar({
 
               {/* Search / Capture Input */}
               <div className="flex items-center px-4 border-b border-[#DDE6ED]">
+                <label htmlFor="quick-capture-input" className="sr-only">
+                  빠른 생각 캡처 입력
+                </label>
                 <Sparkles className="w-4 h-4 text-[#526D82] mr-2 shrink-0" />
                 <Command.Input
+                  id="quick-capture-input"
+                  name="quickCapture"
                   autoFocus
                   value={inputValue}
                   onValueChange={setInputValue}
                   placeholder="방금 무슨 생각 났어?"
-                  className="flex-1 h-12 bg-transparent outline-none text-[#27374D] placeholder:text-[#9DB2BF] text-sm font-medium"
+                  className="flex-1 h-12 bg-transparent outline-none text-[#27374D] placeholder:text-[#526D82]/70 text-sm font-medium focus-visible:ring-2 focus-visible:ring-[#27374D] rounded-[2px]"
                 />
                 {inputValue ? (
                   <button
                     onClick={() => handleCapture()}
-                    className="flex items-center gap-1 px-2.5 py-1 text-xs bg-[#27374D] text-white font-semibold rounded-lg hover:bg-[#526D82] transition-colors mr-1.5 shrink-0"
+                    className="flex items-center gap-1 px-2.5 py-1 text-xs bg-[#27374D] text-white font-semibold rounded-lg hover:bg-[#526D82] transition-colors mr-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
                   >
                     <span>추가</span>
                     <CornerDownLeft className="w-3 h-3" />
@@ -213,8 +218,9 @@ export function QuickCaptureBar({
                 ) : null}
                 <button
                   onClick={() => setOpen(false)}
-                  className="p-1 rounded-lg hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors shrink-0"
+                  className="p-1 rounded-lg hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
                   title="닫기 (ESC)"
+                  aria-label="빠른 캡처 닫기"
                 >
                   <X className="w-4 h-4" />
                 </button>

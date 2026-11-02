@@ -80,6 +80,11 @@ export default function App() {
         <LandingCapture onDismiss={() => setShowLanding(false)} />
       )}
 
+      {/* 4. Semantic Footer Landmark */}
+      <footer className="sr-only">
+        <p>Atoll Spatial Idea Canvas — 아이디어 기록 및 공간 구조화 캔버스. Made by natetv07@gmail.com.</p>
+      </footer>
+
       <Toaster
         theme="light"
         position="top-right"

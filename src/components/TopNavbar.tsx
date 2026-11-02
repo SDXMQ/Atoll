@@ -15,6 +15,13 @@ import { useAtollStore, useAtollStoreInstance, useStorageStatus } from '../hooks
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Separator } from './ui/separator';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from './ui/dialog';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from './ui/tooltip';
 import { ShortcutsModal } from './ShortcutsModal';
 import { getCurrentViewportCenter } from '../utils/canvasViewport';
@@ -31,6 +38,9 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
   const storeInstance = useAtollStoreInstance();
   const storageStatus = useStorageStatus();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [subpageModalOpen, setSubpageModalOpen] = useState(false);
+  const [subpageTitle, setSubpageTitle] = useState('새 아이디어 공간');
+  const [subpageParentMode, setSubpageParentMode] = useState<'current' | 'root'>('current');
 
   // Breadcrumb hierarchy calculation
   const currentSubId = store.currentSubcanvasId;
@@ -49,13 +59,23 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
     curr = subcanvases[curr].parentSubcanvasId ?? null;
   }
 
-  const handleCreateSubpage = () => {
-    const pageName = prompt('새 하위 페이지 이름을 입력하세요:', '새 아이디어 공간');
-    if (!pageName?.trim()) return;
+  const handleOpenCreateSubpage = () => {
+    setSubpageTitle('새 아이디어 공간');
+    setSubpageParentMode('current');
+    setSubpageModalOpen(true);
+  };
 
-    const newSubId = storeInstance.createSubcanvas(pageName.trim(), store.currentSubcanvasId ?? null);
+  const handleConfirmCreateSubpage = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const trimmed = subpageTitle.trim();
+    if (!trimmed) return;
+
+    const parentId =
+      subpageParentMode === 'root' ? null : (store.currentSubcanvasId ?? null);
+    const newSubId = storeInstance.createSubcanvas(trimmed, parentId);
     storeInstance.enterSubcanvas(newSubId);
-    toast.success(`'${pageName.trim()}' 하위 페이지로 이동했습니다.`);
+    setSubpageModalOpen(false);
+    toast.success(`'${trimmed}' 하위 페이지로 이동했습니다.`);
   };
 
   const handleNavigateToBreadcrumb = (subId: string | null) => {
@@ -112,82 +132,98 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
             <div className="w-6 h-6 rounded-[2px] bg-[#27374D] flex items-center justify-center text-white">
               <Sparkles className="w-3.5 h-3.5" />
             </div>
-            <span className="text-xs font-bold tracking-wider text-[#27374D] font-mono">
+            <h1 className="text-xs font-bold tracking-wider text-[#27374D] font-mono m-0">
               ATOLL
-            </span>
+            </h1>
           </div>
 
           {/* Breadcrumb Hierarchy */}
-          <div className="flex items-center gap-1 text-xs text-[#526D82] overflow-x-auto max-w-[42vw] sm:max-w-[40vw] scrollbar-hide whitespace-nowrap shrink">
-            <button
-              onClick={() => handleNavigateToBreadcrumb(null)}
-              className={`flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors shrink-0 ${
-                currentSubId === null ? 'font-semibold text-[#27374D]' : ''
-              }`}
-              title="메인 캔버스"
-            >
-              <Home className="w-3.5 h-3.5 shrink-0" />
-              <span className={currentSubId !== null ? 'hidden sm:inline' : ''}>메인</span>
-            </button>
-
-            {breadcrumbs.map((crumb) => (
-              <div key={crumb.id} className="flex items-center gap-1 shrink-0">
-                <ChevronRight className="w-3 h-3 text-[#9DB2BF] shrink-0" />
+          <nav
+            aria-label="캔버스 경로 탐색"
+            className="flex items-center gap-1 text-xs text-[#526D82] overflow-x-auto max-w-[42vw] sm:max-w-[40vw] scrollbar-hide whitespace-nowrap shrink"
+          >
+            <ol className="flex items-center gap-1 list-none m-0 p-0">
+              <li className="flex items-center shrink-0">
                 <button
-                  onClick={() => handleNavigateToBreadcrumb(crumb.id)}
-                  className={`px-1.5 py-0.5 rounded-[2px] hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors max-w-[100px] sm:max-w-[150px] truncate ${
-                    currentSubId === crumb.id ? 'font-semibold text-[#27374D] bg-[#DDE6ED]/50' : ''
+                  onClick={() => handleNavigateToBreadcrumb(null)}
+                  className={`flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] ${
+                    currentSubId === null ? 'font-semibold text-[#27374D]' : ''
                   }`}
-                  title={crumb.name}
+                  title="메인 캔버스"
                 >
-                  {crumb.name}
+                  <Home className="w-3.5 h-3.5 shrink-0" />
+                  <span className={currentSubId !== null ? 'hidden sm:inline' : ''}>메인</span>
                 </button>
-              </div>
-            ))}
+              </li>
+
+              {breadcrumbs.map((crumb) => (
+                <li key={crumb.id} className="flex items-center gap-1 shrink-0">
+                  <ChevronRight className="w-3 h-3 text-[#526D82] shrink-0" aria-hidden="true" />
+                  <button
+                    onClick={() => handleNavigateToBreadcrumb(crumb.id)}
+                    className={`px-1.5 py-0.5 rounded-[2px] hover:bg-[#DDE6ED]/60 hover:text-[#27374D] transition-colors max-w-[100px] sm:max-w-[150px] truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] ${
+                      currentSubId === crumb.id ? 'font-semibold text-[#27374D] bg-[#DDE6ED]/50' : ''
+                    }`}
+                    title={crumb.name}
+                  >
+                    {crumb.name}
+                  </button>
+                </li>
+              ))}
+            </ol>
 
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
-                  onClick={handleCreateSubpage}
-                  className="p-1 rounded-[2px] text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60 ml-0.5 shrink-0"
+                  onClick={handleOpenCreateSubpage}
+                  aria-label="새 하위 페이지 생성"
+                  className="p-1 rounded-[2px] text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60 ml-0.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
                 >
                   <FolderPlus className="w-3.5 h-3.5" />
                 </button>
               </TooltipTrigger>
               <TooltipContent>새 하위 페이지</TooltipContent>
             </Tooltip>
-          </div>
+          </nav>
 
           {/* Metric Badges & Persistence Status */}
-          <div className="hidden lg:flex items-center gap-2 ml-1">
-            <Badge variant="default" className="h-5 px-1.5 font-mono text-[10px] rounded-[2px]">
-              {activeNodesCount} 블럭
-            </Badge>
+          <dl className="hidden lg:flex items-center gap-2 ml-1 m-0">
+            <div className="flex items-center">
+              <dt className="sr-only">활성 블럭 수</dt>
+              <dd className="m-0">
+                <Badge variant="default" className="h-5 px-1.5 font-mono text-[10px] rounded-[2px]">
+                  {activeNodesCount} 블럭
+                </Badge>
+              </dd>
+            </div>
 
             <div className="flex items-center gap-1 text-[10px] font-mono text-[#526D82]">
-              {storageStatus === 'saving' ? (
-                <span className="flex items-center gap-1 text-amber-600">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                  저장 중
-                </span>
-              ) : storageStatus === 'saved' ? (
-                <span className="flex items-center gap-1 text-emerald-600">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  저장됨
-                </span>
-              ) : storageStatus === 'error' ? (
-                <span className="flex items-center gap-1 text-rose-600">
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                  저장 오류
-                </span>
-              ) : (
-                <span className="flex items-center gap-1 text-[#9DB2BF]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#9DB2BF]" />
-                  캐시 동기화
-                </span>
-              )}
+              <dt className="sr-only">저장 동기화 상태</dt>
+              <dd className="m-0">
+                {storageStatus === 'saving' ? (
+                  <span className="flex items-center gap-1 text-amber-700">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                    저장 중
+                  </span>
+                ) : storageStatus === 'saved' ? (
+                  <span className="flex items-center gap-1 text-emerald-700">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    저장됨
+                  </span>
+                ) : storageStatus === 'error' ? (
+                  <span className="flex items-center gap-1 text-rose-600">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                    저장 오류
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1 text-[#526D82]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#526D82]" />
+                    캐시 동기화
+                  </span>
+                )}
+              </dd>
             </div>
-          </div>
+          </dl>
         </div>
 
         {/* Toolkit & Quick Actions */}
@@ -286,6 +322,92 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
 
       {/* Shortcuts Modal */}
       <ShortcutsModal open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+
+      {/* Semantic Form Modal for Subpage Creation */}
+      <Dialog open={subpageModalOpen} onOpenChange={setSubpageModalOpen}>
+        <DialogContent className="max-w-xs bg-white border border-[#DDE6ED] shadow-md rounded-[4px] p-5">
+          <DialogHeader>
+            <DialogTitle className="text-sm font-semibold text-[#27374D]">
+              새 하위 페이지 생성
+            </DialogTitle>
+          </DialogHeader>
+
+          <form onSubmit={handleConfirmCreateSubpage} className="space-y-3 mt-1">
+            <div className="space-y-1">
+              <label
+                htmlFor="subpage-title"
+                className="block text-xs font-medium text-[#27374D]"
+              >
+                하위 페이지 이름
+              </label>
+              <input
+                id="subpage-title"
+                name="title"
+                type="text"
+                required
+                value={subpageTitle}
+                onChange={(e) => setSubpageTitle(e.target.value)}
+                placeholder="새 아이디어 공간"
+                className="w-full h-8 px-2.5 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
+              />
+            </div>
+
+            <fieldset className="border border-[#DDE6ED] rounded-[3px] p-2.5 space-y-1.5">
+              <legend className="px-1 text-[11px] font-medium text-[#526D82]">
+                생성 위치 선택
+              </legend>
+              <div className="flex items-center gap-2">
+                <input
+                  id="subpage-target-current"
+                  type="radio"
+                  name="targetPage"
+                  value="current"
+                  checked={subpageParentMode === 'current'}
+                  onChange={() => setSubpageParentMode('current')}
+                  className="accent-[#27374D] focus-visible:ring-2 focus-visible:ring-[#27374D]"
+                />
+                <label
+                  htmlFor="subpage-target-current"
+                  className="text-xs text-[#27374D] cursor-pointer"
+                >
+                  현재 페이지 하위에 생성
+                </label>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  id="subpage-target-root"
+                  type="radio"
+                  name="targetPage"
+                  value="root"
+                  checked={subpageParentMode === 'root'}
+                  onChange={() => setSubpageParentMode('root')}
+                  className="accent-[#27374D] focus-visible:ring-2 focus-visible:ring-[#27374D]"
+                />
+                <label
+                  htmlFor="subpage-target-root"
+                  className="text-xs text-[#27374D] cursor-pointer"
+                >
+                  메인 캔버스(Root) 직속 생성
+                </label>
+              </div>
+            </fieldset>
+
+            <DialogFooter className="flex justify-end gap-1.5 pt-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setSubpageModalOpen(false)}
+              >
+                취소
+              </Button>
+              <Button type="submit" variant="primary" size="sm">
+                생성 및 이동
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </TooltipProvider>
   );
 }

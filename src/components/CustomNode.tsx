@@ -30,6 +30,13 @@ import { runCodeSandbox, ExecutionResult } from '../sandbox/runner';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from './ui/dialog';
+import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
@@ -91,6 +98,11 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   // Media URL edit state
   const [isEditingMedia, setIsEditingMedia] = useState(false);
   const [mediaUrl, setMediaUrl] = useState(effectiveMediaUrl);
+
+  // Cross-page Symbolic Link Share Modal state
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shareLinkTitle, setShareLinkTitle] = useState(effectiveTitle || '아이디어 블럭');
+  const [shareTargetPageId, setShareTargetPageId] = useState<string>('__root__');
 
   // Code runner state
   const [isRunning, setIsRunning] = useState(false);
@@ -546,22 +558,26 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   // Cross-page Symbolic Link distribution (다중 소속성 보장)
   const handleSendSymbolicLinkToPage = (e?: React.MouseEvent) => {
     e?.stopPropagation();
+    setShareLinkTitle(effectiveTitle || nodeData.title || '아이디어 블럭');
+    setShareTargetPageId('__root__');
+    setShareModalOpen(true);
+  };
+
+  const handleConfirmSendSymbolicLink = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     const subcanvases = store.subcanvases || {};
-    const subList = Object.values(subcanvases);
-
-    const promptText =
-      '심볼릭 링크를 보낼 목적지 페이지 번호를 선택하세요:\n0: 메인 페이지 (Root)\n' +
-      subList.map((s, idx) => `${idx + 1}: ${s.title}`).join('\n');
-
-    const input = prompt(promptText, '0');
-    if (input === null) return;
-
-    const num = parseInt(input, 10);
-    const destSubId = num === 0 ? null : subList[num - 1]?.id ?? null;
-    const destName = num === 0 ? '메인 페이지' : subList[num - 1]?.title || '하위 페이지';
+    const destSubId =
+      shareTargetPageId === '__root__'
+        ? null
+        : (subcanvases[shareTargetPageId]?.id ?? null);
+    const destName =
+      shareTargetPageId === '__root__'
+        ? '메인 페이지'
+        : (subcanvases[shareTargetPageId]?.title || '하위 페이지');
 
     const linkId = generateId('symlink');
     const targetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
+    const finalTitle = shareLinkTitle.trim() || nodeData.title || '아이디어 블럭';
 
     storeInstance.addNode({
       ...nodeData,
@@ -569,11 +585,12 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       subcanvasId: destSubId,
       x: 200 + Math.random() * 80,
       y: 150 + Math.random() * 80,
-      title: nodeData.title,
+      title: finalTitle,
       isSymbolicLink: true,
       symbolicTargetId: targetId,
     });
 
+    setShareModalOpen(false);
     toast.success(`'${destName}'에 심볼릭 링크가 성공적으로 공유되었습니다!`);
   };
 
@@ -751,7 +768,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       case 'code':
         return <Code2 className="w-3.5 h-3.5 text-[#526D82]" />;
       case 'preview':
-        return <Eye className="w-3.5 h-3.5 text-[#9DB2BF]" />;
+        return <Eye className="w-3.5 h-3.5 text-[#526D82]" />;
       default:
         return <FileText className="w-3.5 h-3.5 text-[#27374D]" />;
     }
@@ -895,7 +912,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
             <button
               onClick={handleSeparateSnap}
               title="클릭하여 스냅 분리 (또는 Alt/Shift + 드래그하여 분리)"
-              className="flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded-[2px] bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 hover:border-rose-300 transition-colors cursor-pointer"
+              className="flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded-[2px] bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 hover:border-rose-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
             >
               <Unlink className="w-2.5 h-2.5" />
               <span>스냅 해제</span>
@@ -908,8 +925,9 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
-                className="p-1 rounded-[2px] hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors"
+                className="p-1 rounded-[2px] hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
                 title="옵션 더보기"
+                aria-label="블럭 옵션 더보기"
               >
                 <MoreHorizontal className="w-3.5 h-3.5" />
               </button>
@@ -991,30 +1009,36 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       <div className="mb-2">
         {isEditingTitle ? (
           <div className="flex items-center gap-1">
+            <label htmlFor={`node-title-${id}`} className="sr-only">
+              블럭 제목 편집
+            </label>
             <input
               ref={titleInputRef}
+              id={`node-title-${id}`}
+              name="nodeTitle"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={handleTitleKeyDown}
               onBlur={() => saveTitle()}
-              className="nodrag nopan w-full bg-[#F8FAFC] border border-[#27374D] rounded-[2px] px-2 py-0.5 text-xs text-[#27374D] outline-none font-medium cursor-text"
+              className="nodrag nopan w-full bg-[#F8FAFC] border border-[#27374D] rounded-[2px] px-2 py-0.5 text-xs text-[#27374D] outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] font-medium cursor-text"
             />
             <button
               onClick={() => saveTitle()}
-              className="p-1 rounded-[2px] bg-[#27374D] text-white hover:bg-[#526D82]"
+              className="p-1 rounded-[2px] bg-[#27374D] text-white hover:bg-[#526D82] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
               title="저장 (Enter)"
+              aria-label="제목 저장"
             >
               <Check className="w-3 h-3" />
             </button>
           </div>
         ) : (
-          <h4
+          <h2
             onClick={handleTitleClick}
             title="클릭하여 제목 수정 (더블클릭: 세부페이지)"
             className="nodrag text-[#27374D] text-xs font-semibold leading-snug break-words whitespace-pre-wrap cursor-text hover:text-[#526D82] transition-colors select-text"
           >
             {nodeData.title || '새로운 아이디어'}
-          </h4>
+          </h2>
         )}
       </div>
 
@@ -1025,7 +1049,20 @@ export function CustomNode({ id, data, selected }: NodeProps) {
             <div className="rounded-[2px] overflow-hidden border border-[#DDE6ED] max-h-36 bg-[#F8FAFC]">
               <img
                 src={mediaUrl}
-                alt={nodeData.title || '이미지'}
+                alt={(() => {
+                  const rawAlt =
+                    (nodeData.metadata?.altText as string | undefined) ||
+                    effectiveTitle ||
+                    '';
+                  const isGeneric =
+                    !rawAlt.trim() ||
+                    ['이미지', '이미지 레퍼런스', '새로운 아이디어', '새 아이디어'].includes(
+                      rawAlt.trim()
+                    );
+                  return isGeneric
+                    ? '사용자가 추가한 캔버스 참고 이미지'
+                    : `${rawAlt.trim()} - 사용자가 추가한 캔버스 참고 이미지`;
+                })()}
                 className="w-full h-full object-cover"
                 onError={() => {
                   toast.error('이미지 로드 실패');
@@ -1036,15 +1073,20 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
           {isEditingMedia ? (
             <div className="flex items-center gap-1">
+              <label htmlFor={`node-image-url-${id}`} className="sr-only">
+                이미지 URL 입력
+              </label>
               <input
+                id={`node-image-url-${id}`}
+                name="imageMediaUrl"
                 value={mediaUrl}
                 onChange={(e) => setMediaUrl(e.target.value)}
                 placeholder="URL 입력..."
-                className="w-full text-[11px] p-1.5 bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none"
+                className="w-full text-[11px] p-1.5 bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
               />
               <button
                 onClick={saveMediaUrl}
-                className="p-1 rounded-[2px] bg-[#27374D] text-white text-[11px]"
+                className="p-1 rounded-[2px] bg-[#27374D] text-white text-[11px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
               >
                 저장
               </button>
@@ -1052,7 +1094,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           ) : (
             <button
               onClick={() => setIsEditingMedia(true)}
-              className="text-[10px] text-[#526D82] hover:text-[#27374D] underline block"
+              className="text-[10px] text-[#526D82] hover:text-[#27374D] underline block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] rounded-[2px]"
             >
               {mediaUrl ? 'URL 수정' : '+ 이미지 URL'}
             </button>
@@ -1084,15 +1126,20 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
           {isEditingMedia ? (
             <div className="flex items-center gap-1">
+              <label htmlFor={`node-video-url-${id}`} className="sr-only">
+                영상 URL 입력
+              </label>
               <input
+                id={`node-video-url-${id}`}
+                name="videoMediaUrl"
                 value={mediaUrl}
                 onChange={(e) => setMediaUrl(e.target.value)}
                 placeholder="YouTube URL..."
-                className="nodrag nopan w-full text-[11px] p-1.5 bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none"
+                className="nodrag nopan w-full text-[11px] p-1.5 bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
               />
               <button
                 onClick={saveMediaUrl}
-                className="p-1 rounded-[2px] bg-[#27374D] text-white text-[11px]"
+                className="p-1 rounded-[2px] bg-[#27374D] text-white text-[11px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
               >
                 저장
               </button>
@@ -1100,7 +1147,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           ) : (
             <button
               onClick={() => setIsEditingMedia(true)}
-              className="text-[10px] text-[#526D82] hover:text-[#27374D] underline block"
+              className="text-[10px] text-[#526D82] hover:text-[#27374D] underline block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] rounded-[2px]"
             >
               {mediaUrl ? 'URL 수정' : '+ 영상 URL'}
             </button>
@@ -1123,7 +1170,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 href={mediaUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="text-[10px] text-[#526D82] hover:text-[#27374D] flex items-center gap-0.5"
+                className="text-[10px] text-[#526D82] hover:text-[#27374D] flex items-center gap-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] rounded-[2px]"
               >
                 열기 <ExternalLink className="w-3 h-3" />
               </a>
@@ -1138,12 +1185,17 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       {/* Code Block: Sandbox */}
       {nodeData.type === 'code' && (
         <div className="mt-2 space-y-2">
+          <label htmlFor={`node-code-${id}`} className="sr-only">
+            자바스크립트 코드 편집
+          </label>
           <textarea
+            id={`node-code-${id}`}
+            name="codeContent"
             value={content}
             onChange={(e) => saveContent(e.target.value)}
             placeholder="JS 코드..."
             rows={3}
-            className="nodrag nopan w-full p-2 text-[11px] font-mono bg-[#F8FAFC] text-[#27374D] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82] resize-y"
+            className="nodrag nopan w-full p-2 text-[11px] font-mono bg-[#F8FAFC] text-[#27374D] border border-[#DDE6ED] rounded-[2px] outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] focus:border-[#526D82] resize-y"
             spellCheck={false}
           />
 
@@ -1203,15 +1255,20 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           {/* PC 인라인 편집 모드 */}
           {isEditingContent && typeof window !== 'undefined' && window.innerWidth >= 640 ? (
             <div className="relative">
+              <label htmlFor={`node-content-${id}`} className="sr-only">
+                메모 본문 편집
+              </label>
               <textarea
                 ref={contentTextareaRef}
+                id={`node-content-${id}`}
+                name="memoContent"
                 value={content}
                 onChange={(e) => saveContent(e.target.value)}
                 onKeyDown={handleContentKeyDown}
                 onBlur={() => setIsEditingContent(false)}
                 rows={3}
                 placeholder="메모를 입력하세요... (Enter: 줄바꿈, Ctrl+Enter: 저장)"
-                className="nodrag nopan w-full p-2 pr-8 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus:border-[#526D82] resize-y cursor-text"
+                className="nodrag nopan w-full p-2 pr-8 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[2px] outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] focus:border-[#526D82] resize-y cursor-text"
               />
               <button
                 type="button"
@@ -1221,8 +1278,9 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                   setIsEditingContent(false);
                   toast.success('메모가 저장되었습니다.');
                 }}
-                className="absolute bottom-2 right-2 w-5 h-5 rounded-full bg-[#27374D] hover:bg-[#526D82] text-white flex items-center justify-center shadow-2xs transition-transform active:scale-90 cursor-pointer"
+                className="absolute bottom-2 right-2 w-5 h-5 rounded-full bg-[#27374D] hover:bg-[#526D82] text-white flex items-center justify-center shadow-2xs transition-transform active:scale-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
                 title="저장 완료 (Ctrl+Enter)"
+                aria-label="메모 저장 완료"
               >
                 <Check className="w-3 h-3 stroke-[2.5]" />
               </button>
@@ -1234,7 +1292,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               className="nodrag select-text text-[#526D82] text-xs leading-relaxed break-words whitespace-pre-wrap cursor-text hover:text-[#27374D] transition-colors min-h-[1.5rem]"
             >
               {content || (
-                <span className="text-[#9DB2BF] italic">메모 입력...</span>
+                <span className="text-[#526D82] italic">메모 입력...</span>
               )}
             </p>
           )}
@@ -1263,9 +1321,9 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                         <div className="w-5 h-5 rounded-[3px] bg-[#DDE6ED] flex items-center justify-center text-[#27374D] shrink-0">
                           <FileText className="w-3 h-3" />
                         </div>
-                        <h4 className="text-xs font-semibold text-[#27374D] truncate">
+                        <h2 className="text-xs font-semibold text-[#27374D] truncate">
                           {nodeData.title || '메모 편집'}
-                        </h4>
+                        </h2>
                       </div>
 
                       {/* 요청하신 우측 원형 체크 버튼 */}
@@ -1276,7 +1334,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                           setIsEditingContent(false);
                           toast.success('메모가 저장되었습니다.');
                         }}
-                        className="w-8 h-8 rounded-full bg-[#27374D] hover:bg-[#526D82] text-white flex items-center justify-center shadow-sm active:scale-90 transition-transform shrink-0 cursor-pointer"
+                        className="w-8 h-8 rounded-full bg-[#27374D] hover:bg-[#526D82] text-white flex items-center justify-center shadow-sm active:scale-90 transition-transform shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
                         title="작성 완료"
                         aria-label="작성 완료"
                       >
@@ -1285,7 +1343,12 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                     </div>
 
                     {/* 모바일 텍스트에리어: 엔터키로 편하게 줄바꿈 가능 */}
+                    <label htmlFor={`node-mobile-content-${id}`} className="sr-only">
+                      모바일 메모 본문 편집
+                    </label>
                     <textarea
+                      id={`node-mobile-content-${id}`}
+                      name="mobileMemoContent"
                       autoFocus
                       value={content}
                       onChange={(e) => {
@@ -1293,7 +1356,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                         saveContent(e.target.value);
                       }}
                       placeholder="어떤 생각이든 자유롭게 적어보세요... (Enter로 줄바꿈)"
-                      className="flex-1 w-full p-3 text-sm text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-xl outline-none focus:border-[#526D82] resize-none leading-relaxed"
+                      className="flex-1 w-full p-3 text-sm text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] focus:border-[#526D82] resize-none leading-relaxed"
                     />
                   </div>
                 </Drawer.Content>
@@ -1302,6 +1365,96 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           )}
         </div>
       )}
+
+      {/* Semantic Form Modal for Symbolic Link Cross-Page Sharing */}
+      <Dialog open={shareModalOpen} onOpenChange={setShareModalOpen}>
+        <DialogContent
+          onClick={(e) => e.stopPropagation()}
+          className="max-w-xs bg-white border border-[#DDE6ED] shadow-md rounded-[4px] p-5"
+        >
+          <DialogHeader>
+            <DialogTitle className="text-sm font-semibold text-[#27374D]">
+              다른 페이지로 심볼릭 링크 공유
+            </DialogTitle>
+          </DialogHeader>
+
+          <form onSubmit={handleConfirmSendSymbolicLink} className="space-y-3 mt-1">
+            <div className="space-y-1">
+              <label
+                htmlFor={`symlink-title-${id}`}
+                className="block text-xs font-medium text-[#27374D]"
+              >
+                공유할 블럭 이름
+              </label>
+              <input
+                id={`symlink-title-${id}`}
+                name="title"
+                type="text"
+                required
+                value={shareLinkTitle}
+                onChange={(e) => setShareLinkTitle(e.target.value)}
+                className="w-full h-8 px-2.5 text-xs text-[#27374D] bg-[#F8FAFC] border border-[#DDE6ED] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
+              />
+            </div>
+
+            <fieldset className="border border-[#DDE6ED] rounded-[3px] p-2.5 space-y-1.5 max-h-40 overflow-y-auto">
+              <legend className="px-1 text-[11px] font-medium text-[#526D82]">
+                목적지 페이지 선택
+              </legend>
+              <div className="flex items-center gap-2">
+                <input
+                  id={`symlink-target-root-${id}`}
+                  type="radio"
+                  name="targetPage"
+                  value="__root__"
+                  checked={shareTargetPageId === '__root__'}
+                  onChange={() => setShareTargetPageId('__root__')}
+                  className="accent-[#27374D] focus-visible:ring-2 focus-visible:ring-[#27374D]"
+                />
+                <label
+                  htmlFor={`symlink-target-root-${id}`}
+                  className="text-xs text-[#27374D] cursor-pointer"
+                >
+                  메인 페이지 (Root)
+                </label>
+              </div>
+              {Object.values(store.subcanvases || {}).map((sub) => (
+                <div key={sub.id} className="flex items-center gap-2">
+                  <input
+                    id={`symlink-target-${id}-${sub.id}`}
+                    type="radio"
+                    name="targetPage"
+                    value={sub.id}
+                    checked={shareTargetPageId === sub.id}
+                    onChange={() => setShareTargetPageId(sub.id)}
+                    className="accent-[#27374D] focus-visible:ring-2 focus-visible:ring-[#27374D]"
+                  />
+                  <label
+                    htmlFor={`symlink-target-${id}-${sub.id}`}
+                    className="text-xs text-[#27374D] cursor-pointer truncate"
+                  >
+                    {sub.title || '하위 페이지'}
+                  </label>
+                </div>
+              ))}
+            </fieldset>
+
+            <DialogFooter className="flex justify-end gap-1.5 pt-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShareModalOpen(false)}
+              >
+                취소
+              </Button>
+              <Button type="submit" variant="primary" size="sm">
+                링크 공유
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

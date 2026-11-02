@@ -8,6 +8,8 @@ import { generateId } from '../src/utils/id';
 import { getCurrentViewportCenter, getGlobalFlowInstance } from '../src/utils/canvasViewport';
 import { CustomNode } from '../src/components/CustomNode';
 import { AtollCanvas } from '../src/components/AtollCanvas';
+import { TopNavbar } from '../src/components/TopNavbar';
+import { ShortcutsModal } from '../src/components/ShortcutsModal';
 import { globalStore } from '../src/hooks/useAtollStore';
 import { AtollNode } from '../src/state/types';
 
@@ -528,7 +530,7 @@ describe('Fixes Verification Test Suite', () => {
     });
 
     // Click title to enter editing mode
-    const titleEl = container.querySelector('h4') as HTMLElement;
+    const titleEl = container.querySelector('h2') as HTMLElement;
     expect(titleEl).toBeDefined();
 
     await act(async () => {
@@ -741,5 +743,76 @@ describe('Fixes Verification Test Suite', () => {
     const store = new AtollStore();
     expect(() => store.removeFromVault('non-existent')).not.toThrow();
     expect(() => store.renameSubcanvas('non-existent-sub', 'New Title')).not.toThrow();
+  });
+
+  it('Semantic layout, heading hierarchy (h1/h2), table tags, dl/ol lists, and descriptive image alt text work properly', async () => {
+    globalStore.resetToDefault();
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const imgNode: AtollNode = {
+      id: 'semantic-img-node',
+      type: 'image',
+      x: 100,
+      y: 100,
+      width: 260,
+      height: 180,
+      title: '이미지',
+      content: 'https://example.com/ref.png',
+      metadata: { mediaUrl: 'https://example.com/ref.png' },
+    };
+
+    await act(async () => {
+      root.render(
+        React.createElement(
+          ReactFlowProvider,
+          null,
+          React.createElement(
+            React.Fragment,
+            null,
+            React.createElement(TopNavbar, {}),
+            React.createElement(CustomNode, {
+              id: 'semantic-img-node',
+              data: imgNode as any,
+              selected: false,
+            }),
+            React.createElement(ShortcutsModal, {
+              open: true,
+              onOpenChange: () => {},
+            })
+          )
+        )
+      );
+    });
+
+    // 1. TopNavbar semantic landmarks & tags: <header>, <h1>ATOLL</h1>, <nav aria-label="캔버스 경로 탐색">, <ol>, <dl>
+    const headerEl = container.querySelector('header');
+    expect(headerEl).not.toBeNull();
+    const h1El = headerEl?.querySelector('h1');
+    expect(h1El?.textContent).toBe('ATOLL');
+    const navEl = headerEl?.querySelector('nav[aria-label="캔버스 경로 탐색"]');
+    expect(navEl).not.toBeNull();
+    expect(navEl?.querySelector('ol')).not.toBeNull();
+    expect(headerEl?.querySelector('dl')).not.toBeNull();
+
+    // 2. CustomNode heading is <h2> and generic image title resolves to descriptive alt text
+    const h2El = container.querySelector('h2');
+    expect(h2El?.textContent).toBe('이미지');
+    const imgEl = container.querySelector('img');
+    expect(imgEl?.getAttribute('alt')).toBe('사용자가 추가한 캔버스 참고 이미지');
+
+    // 3. ShortcutsModal renders standard <table> with <caption>, <thead>, <th scope="col">, <tbody>, <td>
+    const tableEl = document.body.querySelector('table');
+    expect(tableEl).not.toBeNull();
+    expect(tableEl?.querySelector('caption')?.textContent).toBe('단축키 안내표');
+    const thEls = tableEl?.querySelectorAll('th[scope="col"]');
+    expect(thEls?.length).toBe(2);
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
   });
 });

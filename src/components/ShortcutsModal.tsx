@@ -45,20 +45,39 @@ export function ShortcutsModal({ open, onOpenChange }: ShortcutsModalProps) {
 
         <Separator className="my-1" />
 
-        <div className="flex flex-col gap-1.5 py-1">
-          {SHORTCUTS.map((item, idx) => (
-            <div
-              key={idx}
-              className="flex items-center justify-between text-xs py-1 px-1 rounded-[2px] hover:bg-[#DDE6ED]/40 transition-colors"
-            >
-              <span className="text-[#526D82] text-[11px]">{item.desc}</span>
-              <div className="flex items-center gap-1">
-                {item.keys.map((k, kIdx) => (
-                  <Kbd key={kIdx}>{k}</Kbd>
-                ))}
-              </div>
-            </div>
-          ))}
+        <div className="py-1">
+          <table className="w-full text-xs border-collapse">
+            <caption className="sr-only">단축키 안내표</caption>
+            <thead>
+              <tr className="border-b border-[#DDE6ED] text-left text-[11px] text-[#27374D]">
+                <th scope="col" className="py-1.5 px-1 font-semibold">
+                  동작 설명
+                </th>
+                <th scope="col" className="py-1.5 px-1 font-semibold text-right">
+                  단축키
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#DDE6ED]/50">
+              {SHORTCUTS.map((item, idx) => (
+                <tr
+                  key={idx}
+                  className="hover:bg-[#DDE6ED]/40 transition-colors"
+                >
+                  <td className="py-1.5 px-1 text-[#526D82] text-[11px]">
+                    {item.desc}
+                  </td>
+                  <td className="py-1.5 px-1 text-right">
+                    <div className="inline-flex items-center justify-end gap-1">
+                      {item.keys.map((k, kIdx) => (
+                        <Kbd key={kIdx}>{k}</Kbd>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </DialogContent>
     </Dialog>

@@ -108,6 +108,10 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
         ? {
             mediaType: attachedMedia.type,
             mediaUrl: urlToUse,
+            altText:
+              attachedMedia.type === "image"
+                ? textToUse || "사용자가 추가한 캔버스 참고 이미지"
+                : undefined,
           }
         : undefined,
     });
@@ -130,9 +134,14 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
   const canSubmit = Boolean(content.trim() || attachedMedia?.url?.trim());
 
   return (
-    <div className="fixed inset-0 z-[600] flex items-center justify-center bg-[#F8FAFC] text-[#27374D] select-none animate-in fade-in duration-200">
-      {/* Absolute Top Header */}
-      <header className="absolute top-6 left-6 right-6 flex items-center justify-between pointer-events-auto">
+    <section
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="landing-hero-title"
+      className="fixed inset-0 z-[600] flex items-center justify-center bg-[#F8FAFC] text-[#27374D] select-none animate-in fade-in duration-200"
+    >
+      {/* Absolute Top Bar */}
+      <div className="absolute top-6 left-6 right-6 flex items-center justify-between pointer-events-auto">
         <div className="flex items-center gap-2.5">
           <div className="w-7 h-7 rounded-[6px] bg-[#27374D] flex items-center justify-center text-white shadow-xs">
             <Sparkles className="w-4 h-4" />
@@ -146,19 +155,22 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
           variant="ghost"
           size="sm"
           onClick={onDismiss}
-          className="text-xs sm:text-sm text-[#526D82] hover:text-[#27374D] gap-1.5 rounded-full px-3.5 py-1.5"
+          className="text-xs sm:text-sm text-[#526D82] hover:text-[#27374D] gap-1.5 rounded-full px-3.5 py-1.5 focus-visible:ring-2 focus-visible:ring-[#27374D]"
         >
           <span>캔버스 이동</span>
           <ArrowRight className="w-4 h-4" />
         </Button>
-      </header>
+      </div>
 
-      {/* Main Centered Section (ChatGPT Style Visual Center) */}
-      <main className="w-full max-w-2xl mx-auto flex flex-col items-center justify-center px-4 -mt-6 sm:-mt-10 max-h-[85vh] overflow-y-auto">
+      {/* Centered Section (ChatGPT Style Visual Center) */}
+      <div className="w-full max-w-2xl mx-auto flex flex-col items-center justify-center px-4 -mt-6 sm:-mt-10 max-h-[85vh] overflow-y-auto">
         {/* Atoll Hero Typography - Enlarged */}
-        <h1 className="text-5xl sm:text-6xl md:text-9xl font-mono font-bold tracking-tight text-[#27374D] mb-2.5 text-center select-none shrink-0">
+        <h2
+          id="landing-hero-title"
+          className="text-5xl sm:text-6xl md:text-9xl font-mono font-bold tracking-tight text-[#27374D] mb-2.5 text-center select-none shrink-0"
+        >
           Atoll
-        </h1>
+        </h2>
         <p className="text-sm sm:text-base text-[#526D82] text-center mb-8 sm:mb-10 font-sans shrink-0">
           어떤 생각이든 자유롭게 기록하고 연결하세요
         </p>
@@ -178,8 +190,13 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                 <FileUp className="w-4 h-4 text-[#526D82] shrink-0" />
               )}
 
+              <label htmlFor="landing-media-url" className="sr-only">
+                첨부 미디어 URL 입력
+              </label>
               <input
                 ref={mediaInputRef}
+                id="landing-media-url"
+                name="mediaUrl"
                 type="text"
                 value={attachedMedia.url}
                 onChange={(e) =>
@@ -193,14 +210,15 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                       ? "YouTube URL 입력..."
                       : "문서/PDF 링크 입력..."
                 }
-                className="flex-1 bg-transparent border-none outline-none text-xs sm:text-sm text-[#27374D] placeholder:text-[#9DB2BF]"
+                className="flex-1 bg-transparent border-none outline-none text-xs sm:text-sm text-[#27374D] placeholder:text-[#526D82]/70 focus-visible:ring-2 focus-visible:ring-[#27374D] rounded-[2px]"
               />
 
               <button
                 type="button"
                 onClick={() => setAttachedMedia(null)}
-                className="p-1 rounded-full text-[#9DB2BF] hover:text-[#27374D] hover:bg-[#DDE6ED]/50 transition-colors cursor-pointer"
+                className="p-1 rounded-full text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
                 title="첨부 취소"
+                aria-label="첨부 취소"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -218,8 +236,9 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="w-10 h-10 rounded-full shrink-0 border border-[#DDE6ED] hover:border-[#526D82] text-[#526D82] hover:text-[#27374D] hover:bg-[#F8FAFC] flex items-center justify-center transition-all cursor-pointer"
+                  className="w-10 h-10 rounded-full shrink-0 border border-[#DDE6ED] hover:border-[#526D82] text-[#526D82] hover:text-[#27374D] hover:bg-[#F8FAFC] flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
                   title="멀티미디어 추가"
+                  aria-label="멀티미디어 추가"
                 >
                   <Plus className="w-5 h-5" />
                 </button>
@@ -250,8 +269,13 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
             </DropdownMenu>
 
             {/* Center: Auto-expanding Textarea */}
+            <label htmlFor="landing-thought-input" className="sr-only">
+              새 아이디어 내용 입력
+            </label>
             <textarea
               ref={textareaRef}
+              id="landing-thought-input"
+              name="thoughtContent"
               value={content}
               onChange={(e) => setContent(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -262,7 +286,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               }
               rows={1}
               style={{ minHeight: "32px", height: "32px" }}
-              className="flex-1 resize-none py-0.5 px-2 text-base sm:text-lg text-[#27374D] bg-transparent border-none outline-none leading-7 placeholder:text-[#9DB2BF] max-h-48 overflow-y-auto block"
+              className="flex-1 resize-none py-0.5 px-2 text-base sm:text-lg text-[#27374D] bg-transparent border-none outline-none leading-7 placeholder:text-[#526D82]/70 max-h-48 overflow-y-auto block focus-visible:ring-2 focus-visible:ring-[#27374D] rounded-[3px]"
             />
 
             {/* Right: Circular Send Button */}
@@ -270,12 +294,13 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               type="button"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-all shadow-xs ${
+              className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-all shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] ${
                 canSubmit
                   ? "bg-[#27374D] text-white hover:bg-[#526D82] cursor-pointer"
-                  : "bg-[#DDE6ED] text-[#9DB2BF] cursor-not-allowed opacity-60"
+                  : "bg-[#DDE6ED] text-[#526D82] cursor-not-allowed opacity-60"
               }`}
               title="아이디어 기록 (Enter)"
+              aria-label="아이디어 기록"
             >
               <ArrowUp className="w-5 h-5 stroke-[2.5]" />
             </button>
@@ -283,19 +308,19 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
         </div>
 
         {/* Keyboard shortcut guide */}
-        <div className="hidden sm:flex items-center gap-1.5 mt-8 sm:mt-9 text-xs text-[#9DB2BF] font-mono select-none shrink-0">
+        <div className="hidden sm:flex items-center gap-1.5 mt-8 sm:mt-9 text-xs text-[#526D82] font-mono select-none shrink-0">
           <Kbd className="px-1.5 py-0.5 text-[11px]">Enter</Kbd>
           <span>새 블럭 생성</span>
           <span className="mx-1">•</span>
           <Kbd className="px-1.5 py-0.5 text-[11px]">Shift + Enter</Kbd>
           <span>줄바꿈</span>
         </div>
-      </main>
+      </div>
 
-      {/* Absolute Bottom Footer */}
-      <footer className="absolute bottom-6 left-0 right-0 text-center text-xs text-[#9DB2BF] font-mono pointer-events-none">
+      {/* Absolute Bottom Caption */}
+      <div className="absolute bottom-6 left-0 right-0 text-center text-xs text-[#526D82] font-mono pointer-events-none">
         Atoll • Spatial Idea Canvas
-      </footer>
-    </div>
+      </div>
+    </section>
   );
 }
