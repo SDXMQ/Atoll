@@ -25,6 +25,7 @@ import {
 import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
 import { AtollNode, PortPosition } from '../state/types';
 import { areRectsDocked, Rect } from '../math/docking';
+import { isOversizedDataUrl } from '../storage/contentHash';
 import { generateId } from '../utils/id';
 import { runCodeSandbox, ExecutionResult } from '../sandbox/runner';
 import { Button } from './ui/button';
@@ -417,6 +418,14 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   };
 
   const saveMediaUrl = () => {
+    const trimmedUrl = mediaUrl.trim();
+    if (trimmedUrl && isOversizedDataUrl(trimmedUrl)) {
+      toast.error(
+        '50KB 이상의 인라인 데이터 URL은 클라우드 저장 한도를 초과할 수 있습니다. 외부 이미지 URL을 입력해 주세요.'
+      );
+      return;
+    }
+
     setIsEditingMedia(false);
     const rootTargetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
 

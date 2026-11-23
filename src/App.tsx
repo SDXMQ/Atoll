@@ -5,7 +5,8 @@ import { QuickCaptureBar } from './components/QuickCaptureBar';
 import { BalloonVault } from './components/BalloonVault';
 import { LandingCapture } from './components/LandingCapture';
 import { MobileFAB } from './components/MobileFAB';
-import { useAtollStoreInstance } from './hooks/useAtollStore';
+import { CloudSyncDialogs } from './components/CloudSyncDialogs';
+import { defaultStorageManager, useAtollStoreInstance } from './hooks/useAtollStore';
 import { Toaster, toast } from 'sonner';
 
 export default function App() {
@@ -13,9 +14,48 @@ export default function App() {
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
   const storeInstance = useAtollStoreInstance();
 
-  // Global Keyboard Shortcuts (Undo: Cmd/Ctrl+Z, Redo: Cmd/Ctrl+Shift+Z or Ctrl+Y)
+  // Global Keyboard Shortcuts (Save: Cmd/Ctrl+S, Undo: Cmd/Ctrl+Z, Redo: Cmd/Ctrl+Shift+Z or Ctrl+Y)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const isMac =
+        typeof navigator !== 'undefined' &&
+        /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+      const isCmdOrCtrl = isMac ? e.metaKey : e.ctrlKey;
+
+      // Cmd/Ctrl + S works even when focus is inside an active input/textarea
+      if (isCmdOrCtrl && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        const activeEl = document.activeElement as HTMLElement | null;
+        if (
+          activeEl &&
+          (activeEl.tagName === 'INPUT' ||
+            activeEl.tagName === 'TEXTAREA' ||
+            activeEl.isContentEditable)
+        ) {
+          activeEl.blur();
+        }
+
+        // Yield 1 macrotask so React onBlur commit & store subscription complete first
+        setTimeout(() => {
+          void defaultStorageManager.flushToCloud({ manual: true }).then((res) => {
+            if (res.ok) {
+              if (res.mode === 'cloud') {
+                toast.success('클라우드에 저장되었습니다.');
+              } else {
+                toast.success('로컬 브라우저에 저장되었습니다.');
+              }
+            } else if (res.reason === 'offline') {
+              toast.warning('오프라인 상태입니다. 로컬에 보관되었으며 연결 시 자동 동기화됩니다.');
+            } else if (res.reason === 'conflict') {
+              toast.warning('동기화 충돌을 먼저 해결해 주세요.');
+            } else if (res.message) {
+              toast.error(res.message);
+            }
+          });
+        }, 0);
+        return;
+      }
+
       // Do not hijack undo/redo when user is typing in form inputs, textareas, or contentEditable
       const active = document.activeElement;
       const isEditing =
@@ -27,11 +67,6 @@ export default function App() {
       if (isEditing) {
         return;
       }
-
-      const isMac =
-        typeof navigator !== 'undefined' &&
-        /Mac|iPod|iPhone|iPad/.test(navigator.platform);
-      const isCmdOrCtrl = isMac ? e.metaKey : e.ctrlKey;
 
       if (isCmdOrCtrl && e.key.toLowerCase() === 'z') {
         if (e.shiftKey) {
@@ -67,6 +102,7 @@ export default function App() {
         onOpenQuickCapture={() => setQuickCaptureOpen(true)}
         onOpenLanding={() => setShowLanding(true)}
       />
+      <CloudSyncDialogs />
       <AtollCanvas />
       <QuickCaptureBar
         open={quickCaptureOpen}

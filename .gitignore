@@ -35,7 +35,12 @@ pnpm-debug.log*
 
 # Local env
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+
+# Firebase & Vercel
+.firebase/
+.vercel
+
 /.agents
 *.md

@@ -1,0 +1,19 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Atoll",
+        "supportEmail": "natetv07@gmail.com",
+        "authorizedRedirectUris": [
+          "https://atoll-fcb40.firebaseapp.com/__/auth/handler",
+          "https://atoll-ruby.vercel.app",
+          "http://localhost:5173"
+        ]
+      }
+    }
+  }
+}

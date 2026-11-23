@@ -1,0 +1,160 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: users/{userId}/workspaces
+// Document ID: {workspaceId}
+// Ownership: Enforced by {userId} path segment matching request.auth.uid
+// Fields:
+//   - schemaVersion: int (required, >= 1) - Workspace document schema version
+//   - revision: int (required, == 1 on create, == resource.data.revision + 1 on update) - Monotonic optimistic lock revision
+//   - updatedAt: number (required, > 0) - Client JS epoch timestamp (ms) sent via SDK or REST PATCH
+//   - lastUpdatedByDeviceId: string (required, 1..128 chars) - Originating device identifier
+//   - contentHash: string (required, 1..128 chars) - Deterministic hash of workspace state
+//   - state: map (required) - Serialized AtollState tree:
+//       - nodes: map (required, size <= 5000) - Map of AtollNode records
+//       - edges: map (required, size <= 5000) - Map of AtollEdge records
+//       - stacks: map (required, size <= 2000) - Map of CompoundStack records
+//       - vault: list (required, size <= 2000) - List of stashed AtollNode items
+//       - subcanvases: map (optional, size <= 1000) - Map of Subcanvas records
+//       - viewport: map (optional, keys in ['x', 'y', 'zoom'], numeric values) - Camera state
+//       - currentSubcanvasId: string | null (optional, 1..128 chars if non-null) - Active subcanvas ID or null for root
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path-scoped user resource
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate that a map contains all required keys
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate that a map contains only allowed keys
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate string type and length bounds
+    function isValidBoundedString(value, minLen, maxLen) {
+      return value is string &&
+        value.size() >= minLen &&
+        value.size() <= maxLen;
+    }
+
+    // Validate optional viewport map shape and numeric fields
+    function isValidViewport(viewport) {
+      return viewport is map &&
+        hasOnlyAllowedFields(viewport, ['x', 'y', 'zoom']) &&
+        (!('x' in viewport) || viewport.x is number) &&
+        (!('y' in viewport) || viewport.y is number) &&
+        (!('zoom' in viewport) || (viewport.zoom is number && viewport.zoom >= 0));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validate the AtollState payload shape and collection bounds
+    function isValidWorkspaceState(state) {
+      return state is map &&
+        hasOnlyAllowedFields(state, [
+          'currentSubcanvasId',
+          'nodes',
+          'edges',
+          'stacks',
+          'vault',
+          'viewport',
+          'subcanvases'
+        ]) &&
+        hasRequiredFields(state, ['nodes', 'edges', 'stacks', 'vault']) &&
+        state.nodes is map &&
+        state.nodes.size() <= 5000 &&
+        state.edges is map &&
+        state.edges.size() <= 5000 &&
+        state.stacks is map &&
+        state.stacks.size() <= 2000 &&
+        state.vault is list &&
+        state.vault.size() <= 2000 &&
+        (!('subcanvases' in state) ||
+          (state.subcanvases is map && state.subcanvases.size() <= 1000)) &&
+        (!('viewport' in state) || isValidViewport(state.viewport)) &&
+        (!('currentSubcanvasId' in state) ||
+          state.currentSubcanvasId == null ||
+          isValidBoundedString(state.currentSubcanvasId, 1, 128));
+    }
+
+    // Validate full workspace document schema (used on both create and update)
+    function isValidWorkspaceDocument(data) {
+      return data is map &&
+        hasOnlyAllowedFields(data, [
+          'schemaVersion',
+          'revision',
+          'updatedAt',
+          'lastUpdatedByDeviceId',
+          'contentHash',
+          'state'
+        ]) &&
+        hasRequiredFields(data, [
+          'schemaVersion',
+          'revision',
+          'updatedAt',
+          'lastUpdatedByDeviceId',
+          'contentHash',
+          'state'
+        ]) &&
+        data.schemaVersion is int &&
+        data.schemaVersion >= 1 &&
+        data.revision is int &&
+        data.revision >= 1 &&
+        data.updatedAt is number &&
+        data.updatedAt > 0 &&
+        isValidBoundedString(data.lastUpdatedByDeviceId, 1, 128) &&
+        isValidBoundedString(data.contentHash, 1, 128) &&
+        isValidWorkspaceState(data.state);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId}/workspaces/{workspaceId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidWorkspaceDocument(request.resource.data) &&
+                       request.resource.data.revision == 1;
+
+      allow update: if isOwner(userId) &&
+                       isValidWorkspaceDocument(request.resource.data) &&
+                       'revision' in resource.data &&
+                       resource.data.revision is int &&
+                       request.resource.data.revision == resource.data.revision + 1;
+
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny catch-all for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

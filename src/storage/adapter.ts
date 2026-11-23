@@ -4,19 +4,29 @@ export interface StorageMetadata {
   version: number;
   updatedAt: number;
   hasInitialized: boolean;
+  ownerUid?: string | null;
+  baseRevision?: number;
+  pendingSync?: boolean;
+  contentHash?: string;
+  deviceId?: string;
 }
 
 export interface StoredAtollPayload {
   version: number;
   updatedAt: number;
   hasInitialized: boolean;
+  ownerUid?: string | null;
+  baseRevision?: number;
+  pendingSync?: boolean;
+  contentHash?: string;
+  deviceId?: string;
   state: AtollState;
 }
 
 /**
  * StorageAdapter
  * Common persistence contract for browser cache (LocalStorage/IndexedDB)
- * and future cloud databases (Firebase Firestore / Realtime DB).
+ * and cloud databases (Firebase Firestore).
  */
 export interface StorageAdapter {
   /**

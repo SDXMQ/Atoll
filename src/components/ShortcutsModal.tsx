@@ -14,6 +14,7 @@ interface ShortcutsModalProps {
 }
 
 const SHORTCUTS = [
+  { keys: ['⌘/Ctrl', 'S'], desc: '즉시 클라우드 저장' },
   { keys: ['⌘/Ctrl', 'Z'], desc: '실행 취소 (Undo)' },
   { keys: ['⌘/Ctrl', '⇧', 'Z'], desc: '다시 실행 (Redo)' },
   { keys: ['Enter'], desc: '생각 저장 / 입력 컨펌' },

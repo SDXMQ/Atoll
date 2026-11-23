@@ -8,14 +8,27 @@ import {
   Video,
   FileUp,
   X,
+  LogIn,
+  LogOut,
+  Download,
 } from "lucide-react";
-import { useAtollStoreInstance } from "../hooks/useAtollStore";
+import {
+  exportWorkspaceJsonBackup,
+  loginWithGoogle,
+  requestSignOut,
+  useAtollStoreInstance,
+  useAuthState,
+  useCloudSyncState,
+} from "../hooks/useAtollStore";
+import { isOversizedDataUrl } from "../storage/contentHash";
 import { Button } from "./ui/button";
 import { Kbd } from "./ui/kbd";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { getCurrentViewportCenter } from "../utils/canvasViewport";
@@ -35,6 +48,8 @@ interface AttachedMedia {
 
 export function LandingCapture({ onDismiss }: LandingCaptureProps) {
   const store = useAtollStoreInstance();
+  const authState = useAuthState();
+  const cloudSync = useCloudSyncState();
   const [content, setContent] = useState("");
   const [attachedMedia, setAttachedMedia] = useState<AttachedMedia | null>(
     null,
@@ -70,6 +85,13 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
 
     if (!textToUse && !urlToUse) {
       toast.error("내용을 입력해주세요.");
+      return;
+    }
+
+    if (urlToUse && isOversizedDataUrl(urlToUse)) {
+      toast.error(
+        "50KB 이상의 인라인 데이터 URL은 클라우드 저장 한도를 초과할 수 있습니다. 외부 이미지 URL을 입력해 주세요."
+      );
       return;
     }
 
@@ -151,15 +173,82 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
           </span>
         </div>
 
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onDismiss}
-          className="text-xs sm:text-sm text-[#526D82] hover:text-[#27374D] gap-1.5 rounded-full px-3.5 py-1.5 focus-visible:ring-2 focus-visible:ring-[#27374D]"
-        >
-          <span>캔버스 이동</span>
-          <ArrowRight className="w-4 h-4" />
-        </Button>
+        <div className="flex items-center gap-2">
+          {authState.user ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs text-[#27374D] gap-1.5 rounded-full px-2.5 py-1.5 border border-[#DDE6ED] bg-white/80 hover:bg-white"
+                >
+                  {authState.user.photoURL ? (
+                    <img
+                      src={authState.user.photoURL}
+                      alt={authState.user.displayName || "프로필"}
+                      className="w-4 h-4 rounded-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <span className="w-4 h-4 rounded-full bg-[#27374D] text-white text-[10px] font-bold flex items-center justify-center">
+                      {(authState.user.displayName || authState.user.email || "U")[0].toUpperCase()}
+                    </span>
+                  )}
+                  <span className="hidden sm:inline max-w-[110px] truncate">
+                    {authState.user.displayName || authState.user.email}
+                  </span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52 z-[700]">
+                <DropdownMenuLabel className="normal-case font-normal">
+                  <div className="font-semibold text-[#27374D] text-xs truncate">
+                    {authState.user.displayName || "Google 사용자"}
+                  </div>
+                  <div className="text-[10px] text-[#526D82] truncate">
+                    {authState.user.email}
+                  </div>
+                  <div className="text-[10px] font-mono text-[#526D82] mt-1">
+                    Revision #{cloudSync.baseRevision}
+                  </div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={exportWorkspaceJsonBackup}>
+                  <Download className="w-3.5 h-3.5" />
+                  JSON 백업 내보내기
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => void requestSignOut()}
+                  className="text-rose-600 focus:bg-rose-50 focus:text-rose-700"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  로그아웃
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <Button
+              variant="default"
+              size="sm"
+              disabled={authState.loading}
+              onClick={() => void loginWithGoogle()}
+              className="text-xs text-[#27374D] gap-1.5 rounded-full px-3 py-1.5 bg-white border border-[#DDE6ED] hover:bg-[#F8FAFC]"
+            >
+              <LogIn className="w-3.5 h-3.5 text-[#526D82]" />
+              <span>Google 로그인</span>
+            </Button>
+          )}
+
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onDismiss}
+            className="text-xs sm:text-sm text-[#526D82] hover:text-[#27374D] gap-1.5 rounded-full px-3.5 py-1.5 focus-visible:ring-2 focus-visible:ring-[#27374D]"
+          >
+            <span>캔버스 이동</span>
+            <ArrowRight className="w-4 h-4" />
+          </Button>
+        </div>
       </div>
 
       {/* Centered Section (ChatGPT Style Visual Center) */}
