@@ -38,6 +38,10 @@ export class LocalStorageAdapter implements StorageAdapter {
           pendingSync: Boolean(record.pendingSync),
           contentHash: typeof record.contentHash === 'string' ? record.contentHash : undefined,
           deviceId: typeof record.deviceId === 'string' ? record.deviceId : undefined,
+          baselineHashes:
+            record.baselineHashes && typeof record.baselineHashes === 'object'
+              ? record.baselineHashes
+              : undefined,
           state: record.state as AtollState,
         };
       }
@@ -80,6 +84,9 @@ export class LocalStorageAdapter implements StorageAdapter {
         ...(metadata?.pendingSync !== undefined ? { pendingSync: metadata.pendingSync } : {}),
         ...(metadata?.contentHash !== undefined ? { contentHash: metadata.contentHash } : {}),
         ...(metadata?.deviceId !== undefined ? { deviceId: metadata.deviceId } : {}),
+        ...(metadata?.baselineHashes !== undefined
+          ? { baselineHashes: metadata.baselineHashes }
+          : {}),
         state,
       };
       window.localStorage.setItem(this.key, JSON.stringify(payload));

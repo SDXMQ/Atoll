@@ -1,4 +1,5 @@
 import { AtollState } from '../state/types';
+import { BaselineHashes } from './stateMerger';
 
 export interface StorageMetadata {
   version: number;
@@ -9,6 +10,7 @@ export interface StorageMetadata {
   pendingSync?: boolean;
   contentHash?: string;
   deviceId?: string;
+  baselineHashes?: BaselineHashes;
 }
 
 export interface StoredAtollPayload {
@@ -20,6 +22,7 @@ export interface StoredAtollPayload {
   pendingSync?: boolean;
   contentHash?: string;
   deviceId?: string;
+  baselineHashes?: BaselineHashes;
   state: AtollState;
 }
 
