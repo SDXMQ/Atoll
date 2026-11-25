@@ -5,7 +5,6 @@ import { AtollState } from '../state/types';
 import { defaultLocalStorageAdapter } from '../storage/localStorageAdapter';
 import {
   CloudSyncStateSnapshot,
-  ConflictResolveStrategy,
   defaultStorageManager,
 } from '../storage/storageManager';
 import { defaultFirestoreWorkspaceAdapter } from '../storage/firestoreAdapter';
@@ -29,12 +28,12 @@ export const hasPersistedData =
 // Global singleton instance for the app
 export const globalStore = new AtollStore(initialPayload?.state);
 
-// Configure Write-Behind L1/L2 pipeline on defaultStorageManager
+// Configure Write-Behind L1/L2 Real-Time Streaming pipeline on defaultStorageManager
 defaultStorageManager.configureCloudSync({
   immediateLocalSync: true,
   cloudAdapter: isFirebaseConfigured ? defaultFirestoreWorkspaceAdapter : null,
-  cloudDebounceMs: 3000,
-  cloudMaxWaitMs: 30000,
+  cloudDebounceMs: 2000,
+  cloudMaxWaitMs: 20000,
   getIdToken: getCachedIdToken,
   refreshIdTokenIfNeeded: () => refreshIdTokenIfNeeded(),
 });
@@ -61,11 +60,10 @@ globalStore.subscribe((state) => {
 // Pending UI modal states (outside React tree so TopNavbar, LandingCapture & App share state)
 export interface PendingSignOutPromptState {
   open: boolean;
-  reason?: 'offline' | 'error' | 'conflict';
+  reason?: 'offline' | 'error';
 }
 
 let pendingSignOutState: PendingSignOutPromptState = { open: false };
-let conflictModalOpenState = false;
 const uiPromptListeners = new Set<() => void>();
 const authListeners = new Set<() => void>();
 
@@ -77,11 +75,6 @@ function notifyUiPromptListeners(): void {
 
 function setPendingSignOutState(next: PendingSignOutPromptState): void {
   pendingSignOutState = next;
-  notifyUiPromptListeners();
-}
-
-export function setConflictModalOpen(open: boolean): void {
-  conflictModalOpenState = open;
   notifyUiPromptListeners();
 }
 
@@ -138,23 +131,9 @@ function ensureAuthSubscription(): void {
                 },
               }
             );
-          } else if (outcome.kind === 'boot-conflict-merged') {
-            toast.warning(
-              `다른 기기의 최신 변경을 반영하고, 미동기화 블럭(${outcome.importedNodeCount}개)을 '동기화 충돌 백업' 포털에 보관했습니다.`,
-              {
-                duration: 9000,
-                action: {
-                  label: '백업 포털 열기',
-                  onClick: () => {
-                    globalStore.enterSubcanvas(outcome.containerSubcanvasId);
-                  },
-                },
-              }
-            );
-          } else if (
-            outcome.kind === 'boot-conflict-oversize' ||
-            outcome.kind === 'guest-merge-oversize'
-          ) {
+          } else if (outcome.kind === 'boot-merged') {
+            toast.info('오프라인 변경사항과 클라우드 최신 내용을 자동으로 합쳤습니다.');
+          } else if (outcome.kind === 'guest-merge-oversize') {
             toast.warning(
               '문서 용량 한도(900KB)를 초과해 자동 병합 대신 로컬 작업물을 JSON 파일로 백업 다운로드했습니다.',
               { duration: 9000 }
@@ -233,18 +212,6 @@ export function usePendingSignOutModal(): PendingSignOutPromptState {
   );
 }
 
-export function useConflictModalOpen(): boolean {
-  return useSyncExternalStore(
-    (onStoreChange) => {
-      uiPromptListeners.add(onStoreChange);
-      return () => {
-        uiPromptListeners.delete(onStoreChange);
-      };
-    },
-    () => conflictModalOpenState
-  );
-}
-
 export async function loginWithGoogle(): Promise<void> {
   const res = await signInWithGoogle();
   if (res.ok) {
@@ -314,50 +281,6 @@ export async function confirmForceSignOut(downloadBackupFirst: boolean): Promise
       ? '로컬 JSON 백업 다운로드 후 로그아웃했습니다.'
       : '저장되지 않은 변경분을 버리고 로그아웃했습니다.'
   );
-}
-
-export async function resolveCloudConflict(strategy: ConflictResolveStrategy): Promise<void> {
-  const res = await defaultStorageManager.resolveConflict(strategy, {
-    applyState: applyHydratedCloudState,
-  });
-
-  if (!res.ok) {
-    toast.error(res.message);
-    return;
-  }
-
-  setConflictModalOpen(false);
-
-  if (res.usedOversizeFallback) {
-    toast.warning(
-      '문서 용량 한도(900KB)를 초과해 로컬 작업물을 JSON 백업으로 다운로드한 뒤 클라우드 최신본을 적용했습니다.',
-      { duration: 8000 }
-    );
-    return;
-  }
-
-  if (res.strategy === 'portal-merge' && res.containerSubcanvasId) {
-    toast.success(
-      `클라우드 최신본(Rev #${res.revision})을 반영하고 내 변경분(${res.importedNodeCount ?? 0}개 블럭)을 백업 포털에 보관했습니다.`,
-      {
-        duration: 8000,
-        action: {
-          label: '백업 포털 열기',
-          onClick: () => {
-            globalStore.enterSubcanvas(res.containerSubcanvasId!);
-          },
-        },
-      }
-    );
-    return;
-  }
-
-  if (res.strategy === 'download-and-accept-cloud') {
-    toast.success(`로컬 백업 JSON을 다운로드하고 클라우드 최신본(Rev #${res.revision})을 불러왔습니다.`);
-    return;
-  }
-
-  toast.success(`현재 화면 상태로 클라우드(Rev #${res.revision})를 업데이트했습니다.`);
 }
 
 export function exportWorkspaceJsonBackup(): void {

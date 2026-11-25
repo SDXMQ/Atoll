@@ -20,7 +20,11 @@ import {
   Share2,
   Unlink,
 } from 'lucide-react';
-import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
+import {
+  defaultStorageManager,
+  useAtollStore,
+  useAtollStoreInstance,
+} from '../hooks/useAtollStore';
 import { AtollNode, PortPosition } from '../state/types';
 import { areRectsDocked, Rect } from '../math/docking';
 import { isOversizedDataUrl } from '../storage/contentHash';
@@ -194,6 +198,16 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       contentTextareaRef.current.setSelectionRange(len, len);
     }
   }, [isEditingContent]);
+
+  useEffect(() => {
+    defaultStorageManager.setNodeEditing(
+      id,
+      isEditingTitle || isEditingContent || isEditingMedia
+    );
+    return () => {
+      defaultStorageManager.setNodeEditing(id, false);
+    };
+  }, [id, isEditingTitle, isEditingContent, isEditingMedia]);
 
   useEffect(() => {
     return () => {
@@ -735,23 +749,27 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   };
 
   const isPlainMemo =
-    (!nodeData.type || nodeData.type === 'memo') &&
-    !nodeData.isSymbolicLink &&
-    !isDocked;
+    (!nodeData.type || nodeData.type === 'memo') && !nodeData.isSymbolicLink;
 
   const currentType = nodeData.type || 'memo';
+
+  const unlinkButton = isDocked ? (
+    <button
+      type="button"
+      onClick={handleSeparateSnap}
+      title="스냅 해제 (또는 Alt/Shift + 드래그)"
+      aria-label="스냅 해제"
+      className="p-1 rounded-[2px] hover:bg-rose-50 text-[#526D82] hover:text-rose-600 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
+    >
+      <Unlink className="w-3.5 h-3.5" />
+    </button>
+  ) : null;
 
   const nodeOptionsMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          className={`p-1 rounded-[2px] hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] ${
-            isPlainMemo
-              ? selected
-                ? 'opacity-100'
-                : 'opacity-0 group-hover:opacity-100'
-              : ''
-          }`}
+          className="p-1 rounded-[2px] hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
           title="옵션 더보기"
           aria-label="블럭 옵션 더보기"
         >
@@ -840,7 +858,9 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         }
       }}
       onDoubleClick={handleCardDoubleClick}
-      className={`group relative min-w-[220px] max-w-[340px] p-3.5 bg-white border rounded-[3px] shadow-2xs hover:shadow-xs transition-[border-color,box-shadow] duration-150 select-none ${
+      className={`group relative ${
+        nodeData.type === 'code' ? 'w-[280px]' : 'min-w-[220px] max-w-[340px]'
+      } p-3.5 bg-white border rounded-[3px] shadow-2xs hover:shadow-xs transition-[border-color,box-shadow] duration-150 select-none ${
         selected
           ? 'border-[#27374D] ring-2 ring-[#27374D]/20'
           : 'border-[#DDE6ED] hover:border-[#9DB2BF]'
@@ -923,9 +943,18 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         } hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30`}
       />
 
-      {/* Header Bar (hidden on plain standalone memo for minimalist card density) */}
+      {/* Header Bar (hidden on plain memo; hover/selected exposes unlink & options without changing card size) */}
       {isPlainMemo ? (
-        <div className="absolute top-2 right-2 z-10">{nodeOptionsMenu}</div>
+        <div
+          className={`absolute top-2 right-2 z-10 flex items-center gap-0.5 rounded-[2px] bg-white/90 transition-opacity duration-150 ${
+            selected
+              ? 'opacity-100'
+              : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100'
+          }`}
+        >
+          {unlinkButton}
+          {nodeOptionsMenu}
+        </div>
       ) : (
         <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-[#DDE6ED]">
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -941,22 +970,23 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 <span>심볼릭 링크</span>
               </Badge>
             )}
-
-            {/* Snap Docked Disconnect Button */}
-            {isDocked && (
-              <button
-                onClick={handleSeparateSnap}
-                title="클릭하여 스냅 분리 (또는 Alt/Shift + 드래그하여 분리)"
-                className="flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded-[2px] bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 hover:border-rose-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
-              >
-                <Unlink className="w-2.5 h-2.5" />
-                <span>스냅 해제</span>
-              </button>
-            )}
           </div>
 
-          {/* Header Actions: Dropdown Menu */}
-          <div className="flex items-center gap-1">{nodeOptionsMenu}</div>
+          {/* Header Actions: Hover Unlink + Dropdown Menu */}
+          <div className="flex items-center gap-0.5">
+            {isDocked && (
+              <span
+                className={`transition-opacity duration-150 ${
+                  selected
+                    ? 'opacity-100'
+                    : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+                }`}
+              >
+                {unlinkButton}
+              </span>
+            )}
+            {nodeOptionsMenu}
+          </div>
         </div>
       )}
 
@@ -1137,7 +1167,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         </div>
       )}
 
-      {/* Code Block: Sandbox */}
+      {/* Code Block: Fixed-Size Sandbox so execution never breaks magnetic snap geometry */}
       {nodeData.type === 'code' && (
         <div className="mt-2 space-y-2">
           <label htmlFor={`node-code-${id}`} className="sr-only">
@@ -1149,12 +1179,11 @@ export function CustomNode({ id, data, selected }: NodeProps) {
             value={content}
             onChange={(e) => saveContent(e.target.value)}
             placeholder="JS 코드..."
-            rows={3}
-            className="nodrag nopan w-full p-2 text-[11px] font-mono bg-[#F8FAFC] text-[#27374D] border border-[#DDE6ED] rounded-[2px] outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] focus:border-[#526D82] resize-y"
+            className="nodrag nopan w-full h-[84px] p-2 text-[11px] font-mono bg-[#F8FAFC] text-[#27374D] border border-[#DDE6ED] rounded-[2px] outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] focus:border-[#526D82] resize-none overflow-y-auto"
             spellCheck={false}
           />
 
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between h-6">
             <Button
               variant="primary"
               size="xs"
@@ -1180,27 +1209,36 @@ export function CustomNode({ id, data, selected }: NodeProps) {
             )}
           </div>
 
-          {runResult && (
-            <div className="nodrag nopan select-text p-2 rounded-[2px] bg-[#F8FAFC] border border-[#DDE6ED] text-[10px] font-mono max-h-28 overflow-y-auto space-y-1 text-[#526D82]">
-              {runResult.logs && runResult.logs.length > 0 && (
-                <div className="space-y-0.5 border-b border-[#DDE6ED] pb-1">
-                  {runResult.logs.map((log, idx) => (
-                    <div key={idx} className="text-[#526D82] whitespace-pre-wrap break-all">
-                      {log}
-                    </div>
-                  ))}
-                </div>
-              )}
-              {runResult.output !== undefined && (
-                <div className="text-[#27374D] font-semibold whitespace-pre-wrap break-all">
-                  =&gt; {formatSandboxOutput(runResult.output)}
-                </div>
-              )}
-              {runResult.error && (
-                <div className="text-rose-600 whitespace-pre-wrap break-all">{runResult.error}</div>
-              )}
-            </div>
-          )}
+          <div className="nodrag nopan select-text p-2 rounded-[2px] bg-[#F8FAFC] border border-[#DDE6ED] text-[10px] font-mono h-[72px] overflow-y-auto space-y-1 text-[#526D82]">
+            {!runResult ? (
+              <div className="text-[#9DB2BF] italic">실행 결과가 여기에 표시됩니다...</div>
+            ) : (
+              <>
+                {runResult.logs && runResult.logs.length > 0 && (
+                  <div className="space-y-0.5 border-b border-[#DDE6ED] pb-1">
+                    {runResult.logs.map((log, idx) => (
+                      <div key={idx} className="text-[#526D82] whitespace-pre-wrap break-all">
+                        {log}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {runResult.output !== undefined && (
+                  <div className="text-[#27374D] font-semibold whitespace-pre-wrap break-all">
+                    =&gt; {formatSandboxOutput(runResult.output)}
+                  </div>
+                )}
+                {runResult.error && (
+                  <div className="text-rose-600 whitespace-pre-wrap break-all">{runResult.error}</div>
+                )}
+                {runResult.success &&
+                  (!runResult.logs || runResult.logs.length === 0) &&
+                  runResult.output === undefined && (
+                    <div className="text-[#9DB2BF]">=&gt; undefined</div>
+                  )}
+              </>
+            )}
+          </div>
         </div>
       )}
 

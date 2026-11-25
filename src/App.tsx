@@ -49,8 +49,6 @@ export default function App() {
               }
             } else if (res.reason === 'offline') {
               toast.warning('오프라인 상태입니다. 로컬에 보관되었으며 연결 시 자동 동기화됩니다.');
-            } else if (res.reason === 'conflict') {
-              toast.warning('동기화 충돌을 먼저 해결해 주세요.');
             } else if (res.message) {
               toast.error(res.message);
             }

@@ -19,7 +19,6 @@ import {
   exportWorkspaceJsonBackup,
   loginWithGoogle,
   requestSignOut,
-  setConflictModalOpen,
   useAtollStore,
   useAtollStoreInstance,
   useAuthState,
@@ -124,7 +123,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
       x,
       y,
       width: type === 'code' ? 280 : 240,
-      height: type === 'code' ? 200 : 120,
+      height: type === 'code' ? 268 : 120,
       title: defaultTitle,
       content: defaultContent,
       subcanvasId: currentSubId ?? undefined,
@@ -238,15 +237,6 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
                     </TooltipTrigger>
                     <TooltipContent>오프라인 (로컬 보관 중) • 인터넷 연결 시 자동 동기화됩니다</TooltipContent>
                   </Tooltip>
-                ) : cloudSync.status === 'conflict' ? (
-                  <button
-                    type="button"
-                    onClick={() => setConflictModalOpen(true)}
-                    className="flex items-center gap-1 text-amber-800 bg-amber-100/80 hover:bg-amber-200/80 px-1.5 py-0.5 rounded-[2px] border border-amber-300 cursor-pointer transition-colors"
-                  >
-                    <AlertTriangle className="w-3 h-3 text-amber-700" />
-                    동기화 충돌
-                  </button>
                 ) : cloudSync.status === 'error' ? (
                   <button
                     type="button"

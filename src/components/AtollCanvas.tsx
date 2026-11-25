@@ -15,7 +15,11 @@ import {
   Viewport,
   ViewportPortal,
 } from '@xyflow/react';
-import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
+import {
+  defaultStorageManager,
+  useAtollStore,
+  useAtollStoreInstance,
+} from '../hooks/useAtollStore';
 import { CustomNode } from './CustomNode';
 import { RemovableEdge } from './RemovableEdge';
 import { calculate4WayCenterSnap, areRectsDocked, rerouteEdgesOnDock, Rect } from '../math/docking';
@@ -230,6 +234,12 @@ export function AtollCanvas() {
           }
         }
       }
+
+      defaultStorageManager.setDraggingNodes(
+        clusterNodes.current.size > 0
+          ? Array.from(clusterNodes.current.keys())
+          : [draggedNode.id]
+      );
     },
     [nodes]
   );
@@ -419,6 +429,7 @@ export function AtollCanvas() {
       dragStartPos.current = null;
       clusterNodes.current.clear();
       isClusterDrag.current = true;
+      defaultStorageManager.setDraggingNodes([]);
     },
     [snapPreview, store.nodes, store.edges, storeInstance]
   );
