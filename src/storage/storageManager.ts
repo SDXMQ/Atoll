@@ -12,15 +12,13 @@ import {
   estimatePayloadBytes,
   isNonEmptyAtollState,
 } from './contentHash';
+import { CloudSyncAdapter, CloudWorkspaceDoc } from './firestoreAdapter';
+import { downloadStateBackupJson, mergeGuestIntoCloudPortal } from './portalMerger';
 import {
-  CloudSyncAdapter,
-  CloudWorkspaceDoc,
-  FirestoreConflictError,
-} from './firestoreAdapter';
-import {
-  downloadStateBackupJson,
-  mergeIntoPortalSubcanvas,
-} from './portalMerger';
+  BaselineHashes,
+  computeBaselineHashes,
+  mergeConcurrentStates,
+} from './stateMerger';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -31,7 +29,6 @@ export type CloudSyncStatus =
   | 'syncing'
   | 'cloud-synced'
   | 'offline'
-  | 'conflict'
   | 'error';
 
 export interface CloudSyncStateSnapshot {
@@ -43,10 +40,7 @@ export interface CloudSyncStateSnapshot {
   estimatedDocBytes: number;
   isNearCapacity: boolean;
   lastSyncedAt: number | null;
-  conflict: {
-    serverDoc: CloudWorkspaceDoc;
-    localState: AtollState;
-  } | null;
+  isRealtimeConnected: boolean;
   lastError: string | null;
 }
 
@@ -57,6 +51,7 @@ export interface StorageManagerOptions {
   cloudAdapter?: CloudSyncAdapter | null;
   cloudDebounceMs?: number;
   cloudMaxWaitMs?: number;
+  hiddenIdleTimeoutMs?: number;
   getIdToken?: () => string | null;
   refreshIdTokenIfNeeded?: () => Promise<string | null>;
   isOnline?: () => boolean;
@@ -66,7 +61,7 @@ export type FlushResult =
   | { ok: true; mode: 'local' | 'cloud'; skipped?: boolean; revision?: number }
   | {
       ok: false;
-      reason: 'offline' | 'conflict' | 'oversize' | 'error';
+      reason: 'offline' | 'oversize' | 'error';
       message?: string;
     };
 
@@ -75,14 +70,7 @@ export type AuthSyncOutcome =
   | { kind: 'cloud-initialized'; revision: number }
   | { kind: 'boot-recovered'; revision: number }
   | { kind: 'boot-self-sync-confirmed'; revision: number }
-  | {
-      kind: 'boot-conflict-merged';
-      revision: number;
-      portalNodeId: string;
-      containerSubcanvasId: string;
-      importedNodeCount: number;
-    }
-  | { kind: 'boot-conflict-oversize'; revision: number; backupJson: string }
+  | { kind: 'boot-merged'; revision: number }
   | { kind: 'guest-promoted'; revision: number }
   | {
       kind: 'guest-portal-merged';
@@ -94,28 +82,14 @@ export type AuthSyncOutcome =
   | { kind: 'guest-merge-oversize'; revision: number; backupJson: string }
   | { kind: 'offline-deferred'; reason: string };
 
-export type ConflictResolveStrategy =
-  | 'portal-merge'
-  | 'download-and-accept-cloud'
-  | 'force-overwrite';
-
-export type ConflictResolveOutcome =
-  | {
-      ok: true;
-      strategy: ConflictResolveStrategy;
-      revision: number;
-      portalNodeId?: string;
-      containerSubcanvasId?: string;
-      importedNodeCount?: number;
-      usedOversizeFallback?: boolean;
-    }
-  | {
-      ok: false;
-      message: string;
-    };
+export interface AuthSyncHooks {
+  getCurrentState: () => AtollState;
+  applyState: (state: AtollState) => void;
+}
 
 const DEVICE_ID_STORAGE_KEY = 'atoll_device_id';
 const MAX_BACKOFF_RETRIES = 3;
+const DEFAULT_HIDDEN_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 
 function createEmptyAtollState(): AtollState {
   return {
@@ -152,11 +126,12 @@ export class StorageManager {
   private currentStatus: SaveStatus = 'idle';
   private debounceMs: number;
 
-  // Dual L1/L2 Write-Behind cloud sync state
+  // Dual L1/L2 Real-Time Streaming pipeline
   private immediateLocalSync: boolean;
   private cloudAdapter: CloudSyncAdapter | null;
   private cloudDebounceMs: number;
   private cloudMaxWaitMs: number;
+  private hiddenIdleTimeoutMs: number;
   private getIdToken?: () => string | null;
   private refreshIdTokenIfNeeded?: () => Promise<string | null>;
   private isOnlineCheck?: () => boolean;
@@ -166,28 +141,29 @@ export class StorageManager {
   private baseRevision = 0;
   private pendingSync = false;
   private lastSyncedContentHash: string | null = null;
+  private baselineHashes: BaselineHashes | null = null;
   private latestState: AtollState | null = null;
+  private localContentUpdatedAt = 0;
   private lastSyncedAt: number | null = null;
   private estimatedDocBytes = 0;
   private cloudStatus: CloudSyncStatus = 'local-saved';
   private lastError: string | null = null;
-  private conflictState: {
-    serverDoc: CloudWorkspaceDoc;
-    localState: AtollState;
-  } | null = null;
+
+  private editingNodeIds: Set<string> = new Set();
+  private draggingNodeIds: Set<string> = new Set();
+  private authHooks: AuthSyncHooks | null = null;
+  private deferredAuthHooks: AuthSyncHooks | null = null;
+  private snapshotUnsubscribe: (() => void) | null = null;
+  private isRealtimeConnected = false;
 
   private cloudDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private cloudMaxWaitTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private hiddenIdleTimer: ReturnType<typeof setTimeout> | null = null;
   private retryAttempt = 0;
   private inFlightFlush: Promise<FlushResult> | null = null;
   private suppressScheduleDepth = 0;
-  private deferredAuthHooks: {
-    getCurrentState: () => AtollState;
-    applyState: (state: AtollState) => void;
-  } | null = null;
 
-  // Event handler refs for clean teardown
   private isLifecycleRegistered = false;
   private handleBeforeUnloadRef: (() => void) | null = null;
   private handlePageHideRef: (() => void) | null = null;
@@ -204,8 +180,9 @@ export class StorageManager {
     this.debounceMs = debounceMs;
     this.immediateLocalSync = Boolean(options?.immediateLocalSync);
     this.cloudAdapter = options?.cloudAdapter ?? null;
-    this.cloudDebounceMs = options?.cloudDebounceMs ?? 3000;
-    this.cloudMaxWaitMs = options?.cloudMaxWaitMs ?? 30000;
+    this.cloudDebounceMs = options?.cloudDebounceMs ?? 2000;
+    this.cloudMaxWaitMs = options?.cloudMaxWaitMs ?? 20000;
+    this.hiddenIdleTimeoutMs = options?.hiddenIdleTimeoutMs ?? DEFAULT_HIDDEN_IDLE_TIMEOUT_MS;
     this.getIdToken = options?.getIdToken;
     this.refreshIdTokenIfNeeded = options?.refreshIdTokenIfNeeded;
     this.isOnlineCheck = options?.isOnline;
@@ -217,6 +194,8 @@ export class StorageManager {
         this.latestState = initial.state;
         this.baseRevision = initial.baseRevision ?? 0;
         this.pendingSync = Boolean(initial.pendingSync);
+        this.baselineHashes = initial.baselineHashes ?? null;
+        this.localContentUpdatedAt = initial.updatedAt ?? 0;
         this.estimatedDocBytes = estimatePayloadBytes(initial.state);
       }
     }
@@ -236,6 +215,9 @@ export class StorageManager {
     }
     if (options.cloudMaxWaitMs !== undefined) {
       this.cloudMaxWaitMs = options.cloudMaxWaitMs;
+    }
+    if (options.hiddenIdleTimeoutMs !== undefined) {
+      this.hiddenIdleTimeoutMs = options.hiddenIdleTimeoutMs;
     }
     if (options.getIdToken !== undefined) {
       this.getIdToken = options.getIdToken;
@@ -272,7 +254,7 @@ export class StorageManager {
       estimatedDocBytes: this.estimatedDocBytes,
       isNearCapacity: this.estimatedDocBytes >= WARN_DOC_BYTES,
       lastSyncedAt: this.lastSyncedAt,
-      conflict: this.conflictState,
+      isRealtimeConnected: this.isRealtimeConnected,
       lastError: this.lastError,
     };
   }
@@ -289,6 +271,33 @@ export class StorageManager {
     return () => {
       this.cloudListeners.delete(listener);
     };
+  }
+
+  /**
+   * Tracks nodes currently being edited in inputs/textareas so incoming real-time snapshots
+   * never overwrite an active cursor/draft.
+   */
+  setNodeEditing(nodeId: string, active: boolean): void {
+    if (active) {
+      this.editingNodeIds.add(nodeId);
+    } else {
+      this.editingNodeIds.delete(nodeId);
+    }
+  }
+
+  /**
+   * Tracks nodes currently being dragged so incoming snapshots don't snap them back mid-drag.
+   */
+  setDraggingNodes(nodeIds: string[]): void {
+    this.draggingNodeIds = new Set(nodeIds);
+  }
+
+  private getProtectedNodeIds(): Set<string> {
+    const combined = new Set<string>(this.editingNodeIds);
+    for (const id of this.draggingNodeIds) {
+      combined.add(id);
+    }
+    return combined;
   }
 
   runWithoutTracking<T>(fn: () => T): T {
@@ -362,6 +371,159 @@ export class StorageManager {
     }
   }
 
+  private unsubscribeRealtime(): void {
+    if (this.snapshotUnsubscribe) {
+      this.snapshotUnsubscribe();
+      this.snapshotUnsubscribe = null;
+    }
+    if (this.isRealtimeConnected) {
+      this.isRealtimeConnected = false;
+      this.emitCloudState();
+    }
+  }
+
+  private attachRealtimeListener(): void {
+    if (!this.activeUid || !this.cloudAdapter || this.snapshotUnsubscribe) {
+      return;
+    }
+
+    const uid = this.activeUid;
+    this.isRealtimeConnected = true;
+    this.emitCloudState();
+
+    this.snapshotUnsubscribe = this.cloudAdapter.subscribeWorkspace(uid, {
+      onDoc: (serverDoc) => {
+        this.handleRemoteSnapshot(serverDoc);
+      },
+      onError: (err) => {
+        console.warn('[StorageManager] Realtime snapshot listener error:', err);
+        this.isRealtimeConnected = false;
+        if (!this.isCurrentlyOnline()) {
+          this.setCloudStatus('offline', '오프라인 상태입니다. 연결 시 자동 동기화됩니다.');
+        } else {
+          this.emitCloudState();
+        }
+      },
+    });
+  }
+
+  private handleRemoteSnapshot(serverDoc: CloudWorkspaceDoc | null): void {
+    if (!this.activeUid || !this.authHooks || !serverDoc) {
+      return;
+    }
+
+    // Echo suppression: ignore snapshots caused by this device or matching already-synced hash
+    if (serverDoc.lastUpdatedByDeviceId === this.deviceId) {
+      this.baseRevision = Math.max(this.baseRevision, serverDoc.revision);
+      this.lastSyncedAt = serverDoc.updatedAt;
+      return;
+    }
+
+    const serverHash = serverDoc.contentHash || computeContentHash(serverDoc.state);
+    if (!this.pendingSync && serverHash === this.lastSyncedContentHash) {
+      this.baseRevision = Math.max(this.baseRevision, serverDoc.revision);
+      this.baselineHashes = computeBaselineHashes(serverDoc.state);
+      this.lastSyncedAt = serverDoc.updatedAt;
+      return;
+    }
+
+    const currentLocal = this.latestState ?? this.authHooks.getCurrentState();
+    const protectedIds = this.getProtectedNodeIds();
+    const localRevChanged = Math.max(this.baseRevision, serverDoc.revision);
+
+    // Pure clean remote update when local has no pending edits and no protected nodes
+    if (!this.pendingSync && protectedIds.size === 0) {
+      const nextState: AtollState = {
+        ...serverDoc.state,
+        viewport: currentLocal.viewport ?? serverDoc.state.viewport,
+        currentSubcanvasId:
+          currentLocal.currentSubcanvasId &&
+          serverDoc.state.subcanvases?.[currentLocal.currentSubcanvasId]
+            ? currentLocal.currentSubcanvasId
+            : null,
+      };
+
+      this.latestState = nextState;
+      this.baseRevision = localRevChanged;
+      this.lastSyncedContentHash = serverHash;
+      this.baselineHashes = computeBaselineHashes(serverDoc.state);
+      this.lastSyncedAt = serverDoc.updatedAt;
+      this.estimatedDocBytes = estimatePayloadBytes(nextState);
+
+      this.saveL1Sync(nextState, {
+        ownerUid: this.activeUid,
+        baseRevision: this.baseRevision,
+        pendingSync: false,
+        contentHash: serverHash,
+        deviceId: this.deviceId,
+        baselineHashes: this.baselineHashes,
+      });
+
+      this.runWithoutTracking(() => {
+        this.authHooks?.applyState(nextState);
+      });
+
+      this.setStatus('saved');
+      this.setCloudStatus('cloud-synced');
+      return;
+    }
+
+    // Concurrent edits or active node editing: 3-way auto-merge + protect active nodes
+    const { mergedState, changedRelativeToServer } = mergeConcurrentStates({
+      baseline: this.baselineHashes,
+      serverState: serverDoc.state,
+      localState: currentLocal,
+      serverUpdatedAt: serverDoc.updatedAt,
+      localUpdatedAt: this.localContentUpdatedAt || Date.now(),
+      protectedNodeIds: protectedIds,
+    });
+
+    const mergedHash = computeContentHash(mergedState);
+    const localHash = computeContentHash(currentLocal);
+
+    this.baseRevision = localRevChanged;
+    this.baselineHashes = computeBaselineHashes(serverDoc.state);
+    this.lastSyncedAt = serverDoc.updatedAt;
+
+    if (mergedHash !== localHash) {
+      this.latestState = mergedState;
+      this.estimatedDocBytes = estimatePayloadBytes(mergedState);
+      this.runWithoutTracking(() => {
+        this.authHooks?.applyState(mergedState);
+      });
+    }
+
+    if (!changedRelativeToServer) {
+      this.lastSyncedContentHash = serverHash;
+      this.pendingSync = false;
+      this.clearCloudTimers();
+      this.saveL1Sync(mergedState, {
+        ownerUid: this.activeUid,
+        baseRevision: this.baseRevision,
+        pendingSync: false,
+        contentHash: serverHash,
+        deviceId: this.deviceId,
+        baselineHashes: this.baselineHashes,
+      });
+      this.setStatus('saved');
+      this.setCloudStatus('cloud-synced');
+    } else {
+      this.pendingSync = true;
+      this.saveL1Sync(mergedState, {
+        ownerUid: this.activeUid,
+        baseRevision: this.baseRevision,
+        pendingSync: true,
+        contentHash: mergedHash,
+        deviceId: this.deviceId,
+        baselineHashes: this.baselineHashes,
+      });
+      this.setCloudStatus(this.isCurrentlyOnline() ? 'local-saved' : 'offline');
+      if (!this.cloudDebounceTimer) {
+        this.scheduleCloudCommitTimers();
+      }
+    }
+  }
+
   /**
    * Schedules persistence for a state change.
    * Preserves legacy single-adapter debouncing when `immediateLocalSync` is false and no user is signed in.
@@ -391,14 +553,13 @@ export class StorageManager {
     const newHash = computeContentHash(state);
     this.estimatedDocBytes = estimatePayloadBytes({
       schemaVersion: CURRENT_STORAGE_VERSION,
-      revision: this.baseRevision + 1,
+      revision: Math.max(1, this.baseRevision + 1),
       updatedAt: Date.now(),
       lastUpdatedByDeviceId: this.deviceId,
       contentHash: newHash,
       state,
     });
 
-    // Guest mode: 0ms synchronous L1 save only
     if (!this.activeUid) {
       this.saveL1Sync(state, {
         ownerUid: null,
@@ -413,7 +574,7 @@ export class StorageManager {
       return;
     }
 
-    // Logged-in cloud mode: compare pure content hash (ignores viewport / currentSubcanvasId)
+    // Logged-in mode: only content changes trigger cloud writes
     const contentChanged = newHash !== this.lastSyncedContentHash;
     if (!contentChanged) {
       this.saveL1Sync(state, {
@@ -422,20 +583,18 @@ export class StorageManager {
         pendingSync: false,
         contentHash: newHash,
         deviceId: this.deviceId,
+        baselineHashes: this.baselineHashes ?? undefined,
       });
       this.clearCloudTimers();
       this.pendingSync = false;
-
-      if (!this.conflictState) {
-        this.setStatus('saved');
-        this.setCloudStatus(this.isCurrentlyOnline() ? 'cloud-synced' : 'offline');
-      } else {
-        this.emitCloudState();
-      }
+      this.setStatus('saved');
+      this.setCloudStatus(this.isCurrentlyOnline() ? 'cloud-synced' : 'offline');
       return;
     }
 
-    // Content changed: immediate 0ms L1 save with pendingSync = true
+    // Content changed: 0ms L1 write + schedule 2s cloud write
+    const now = Date.now();
+    this.localContentUpdatedAt = now;
     this.pendingSync = true;
     this.saveL1Sync(state, {
       ownerUid: this.activeUid,
@@ -443,15 +602,12 @@ export class StorageManager {
       pendingSync: true,
       contentHash: newHash,
       deviceId: this.deviceId,
+      baselineHashes: this.baselineHashes ?? undefined,
+      updatedAt: now,
     });
 
     if (this.refreshIdTokenIfNeeded) {
       void this.refreshIdTokenIfNeeded();
-    }
-
-    if (this.conflictState) {
-      this.emitCloudState();
-      return;
     }
 
     this.setStatus('saving');
@@ -477,9 +633,6 @@ export class StorageManager {
     }
   }
 
-  /**
-   * Immediately flushes any pending L1 state synchronously (used in legacy mode & unload).
-   */
   flush(): void {
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
@@ -495,6 +648,7 @@ export class StorageManager {
           pendingSync: this.activeUid ? this.pendingSync : false,
           contentHash: hash,
           deviceId: this.deviceId,
+          baselineHashes: this.baselineHashes ?? undefined,
         });
       }
       if (!this.activeUid) {
@@ -535,16 +689,13 @@ export class StorageManager {
   }
 
   /**
-   * Flushes pending local content changes to Firestore inside an optimistic-locking transaction.
+   * Flushes pending local content changes to Firestore via direct `setDoc` (0 transaction Reads).
    */
-  async flushToCloud(options?: {
-    manual?: boolean;
-    forceOverwrite?: boolean;
-  }): Promise<FlushResult> {
+  async flushToCloud(options?: { manual?: boolean }): Promise<FlushResult> {
     this.clearCloudTimers();
 
     if (this.inFlightFlush) {
-      if (options?.manual || options?.forceOverwrite) {
+      if (options?.manual) {
         await this.inFlightFlush;
       } else {
         return this.inFlightFlush;
@@ -570,18 +721,7 @@ export class StorageManager {
       return { ok: true, mode: 'local' };
     }
 
-    if (this.conflictState && !options?.forceOverwrite) {
-      return {
-        ok: false,
-        reason: 'conflict',
-        message: '해결되지 않은 다중 기기 충돌이 있습니다.',
-      };
-    }
-
-    const stateToSave =
-      options?.forceOverwrite && this.conflictState
-        ? this.conflictState.localState
-        : this.latestState ?? this.loadL1Sync()?.state ?? null;
+    const stateToSave = this.latestState ?? this.loadL1Sync()?.state ?? null;
 
     if (!stateToSave) {
       this.pendingSync = false;
@@ -592,7 +732,7 @@ export class StorageManager {
 
     const hashToSave = computeContentHash(stateToSave);
 
-    if (!this.pendingSync && !options?.forceOverwrite && hashToSave === this.lastSyncedContentHash) {
+    if (!this.pendingSync && hashToSave === this.lastSyncedContentHash) {
       this.setStatus('saved');
       this.setCloudStatus('cloud-synced');
       return { ok: true, mode: 'cloud', skipped: true, revision: this.baseRevision };
@@ -603,9 +743,10 @@ export class StorageManager {
       return { ok: false, reason: 'offline', message: '오프라인 상태입니다.' };
     }
 
+    const nextRevision = Math.max(1, this.baseRevision + 1);
     const docEstimate = estimatePayloadBytes({
       schemaVersion: CURRENT_STORAGE_VERSION,
-      revision: this.baseRevision + 1,
+      revision: nextRevision,
       updatedAt: Date.now(),
       lastUpdatedByDeviceId: this.deviceId,
       contentHash: hashToSave,
@@ -622,24 +763,24 @@ export class StorageManager {
 
     const uid = this.activeUid;
     const cloudAdapter = this.cloudAdapter;
-    const expectedBaseRevision = this.baseRevision;
+    const writeTimestamp = Date.now();
 
     this.setStatus('saving');
     this.setCloudStatus('syncing');
 
     const executeFlush = async (): Promise<FlushResult> => {
       try {
-        const res = await cloudAdapter.saveWorkspaceTransaction(uid, stateToSave, {
-          expectedBaseRevision,
+        const res = await cloudAdapter.saveWorkspace(uid, stateToSave, {
+          revision: nextRevision,
+          updatedAt: writeTimestamp,
           contentHash: hashToSave,
           deviceId: this.deviceId,
-          forceOverwrite: options?.forceOverwrite,
         });
 
         this.retryAttempt = 0;
-        this.conflictState = null;
         this.baseRevision = res.revision;
         this.lastSyncedContentHash = res.contentHash || hashToSave;
+        this.baselineHashes = computeBaselineHashes(stateToSave);
         this.lastSyncedAt = res.updatedAt;
 
         const currentLatestHash = this.latestState
@@ -655,6 +796,7 @@ export class StorageManager {
             pendingSync: true,
             contentHash: currentLatestHash,
             deviceId: this.deviceId,
+            baselineHashes: this.baselineHashes,
           });
           this.setCloudStatus(this.isCurrentlyOnline() ? 'local-saved' : 'offline');
           this.scheduleCloudCommitTimers();
@@ -666,6 +808,7 @@ export class StorageManager {
             pendingSync: false,
             contentHash: this.lastSyncedContentHash,
             deviceId: this.deviceId,
+            baselineHashes: this.baselineHashes,
           });
           this.setStatus('saved');
           this.setCloudStatus('cloud-synced');
@@ -673,43 +816,6 @@ export class StorageManager {
 
         return { ok: true, mode: 'cloud', revision: res.revision };
       } catch (err: unknown) {
-        if (err instanceof FirestoreConflictError) {
-          // Self-conflict guard: if server already has identical content hash, treat as synced
-          if (err.serverDoc.contentHash && err.serverDoc.contentHash === hashToSave) {
-            this.retryAttempt = 0;
-            this.conflictState = null;
-            this.baseRevision = err.serverDoc.revision;
-            this.lastSyncedContentHash = err.serverDoc.contentHash;
-            this.lastSyncedAt = err.serverDoc.updatedAt;
-            this.pendingSync = false;
-            this.saveL1Sync(stateToSave, {
-              ownerUid: uid,
-              baseRevision: this.baseRevision,
-              pendingSync: false,
-              contentHash: this.lastSyncedContentHash,
-              deviceId: this.deviceId,
-            });
-            this.setStatus('saved');
-            this.setCloudStatus('cloud-synced');
-            return { ok: true, mode: 'cloud', revision: err.serverDoc.revision };
-          }
-
-          this.conflictState = {
-            serverDoc: err.serverDoc,
-            localState: stateToSave,
-          };
-          this.setStatus('error');
-          this.setCloudStatus(
-            'conflict',
-            `다른 기기에서 수정된 최신 버전(Revision #${err.serverDoc.revision})이 감지되었습니다.`
-          );
-          return {
-            ok: false,
-            reason: 'conflict',
-            message: '다중 기기 동기화 충돌이 감지되었습니다.',
-          };
-        }
-
         if (!this.isCurrentlyOnline()) {
           this.setCloudStatus('offline', '오프라인 상태로 로컬에 안전하게 보관 중입니다.');
           return { ok: false, reason: 'offline', message: '오프라인 상태입니다.' };
@@ -737,32 +843,28 @@ export class StorageManager {
     if (this.retryAttempt >= MAX_BACKOFF_RETRIES || !this.isCurrentlyOnline() || !this.activeUid) {
       return;
     }
-    const delayMs = Math.pow(2, this.retryAttempt) * 1000; // 1s -> 2s -> 4s
+    const delayMs = Math.pow(2, this.retryAttempt) * 1000;
     this.retryAttempt += 1;
     if (this.retryTimer) {
       clearTimeout(this.retryTimer);
     }
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
-      if (this.pendingSync && !this.conflictState && this.activeUid) {
+      if (this.pendingSync && this.activeUid) {
         void this.flushToCloud();
       }
     }, delayMs);
   }
 
   /**
-   * Executes the 3-way login & boot auto-recovery pipeline when a Google user authenticates.
+   * Executes login / boot sync (with pre-login guest portal isolation & 3-way offline auto-merge)
+   * and attaches the real-time `onSnapshot` listener.
    */
-  async handleUserAuthenticated(
-    uid: string,
-    hooks: {
-      getCurrentState: () => AtollState;
-      applyState: (state: AtollState) => void;
-    }
-  ): Promise<AuthSyncOutcome> {
+  async handleUserAuthenticated(uid: string, hooks: AuthSyncHooks): Promise<AuthSyncOutcome> {
     this.clearCloudTimers();
+    this.unsubscribeRealtime();
     this.activeUid = uid;
-    this.conflictState = null;
+    this.authHooks = hooks;
 
     if (!this.cloudAdapter) {
       this.setCloudStatus('local-saved');
@@ -777,8 +879,9 @@ export class StorageManager {
       if (l1Payload?.ownerUid === uid) {
         this.baseRevision = l1Payload.baseRevision ?? 0;
         this.pendingSync = Boolean(l1Payload.pendingSync);
+        this.baselineHashes = l1Payload.baselineHashes ?? null;
       }
-      this.setCloudStatus('offline', '오프라인 상태여서 클라우드 확인을 대기 중입니다.');
+      this.setCloudStatus('offline', '오프라인 상태여서 클라우드 연결을 대기 중입니다.');
       return { kind: 'offline-deferred', reason: 'Offline' };
     }
 
@@ -800,6 +903,7 @@ export class StorageManager {
       stateToApply: AtollState,
       revision: number,
       contentHash: string,
+      baselineState: AtollState,
       pending: boolean
     ) => {
       const normalizedState: AtollState = {
@@ -813,6 +917,7 @@ export class StorageManager {
       this.latestState = normalizedState;
       this.baseRevision = revision;
       this.lastSyncedContentHash = contentHash;
+      this.baselineHashes = computeBaselineHashes(baselineState);
       this.pendingSync = pending;
       this.estimatedDocBytes = estimatePayloadBytes(normalizedState);
       this.lastSyncedAt = Date.now();
@@ -823,6 +928,7 @@ export class StorageManager {
         pendingSync: pending,
         contentHash,
         deviceId: this.deviceId,
+        baselineHashes: this.baselineHashes,
       });
 
       this.runWithoutTracking(() => {
@@ -833,92 +939,95 @@ export class StorageManager {
       this.setCloudStatus(pending ? 'local-saved' : 'cloud-synced');
     };
 
-    // Branch 1: Boot Auto-Recovery for the SAME user with unsynced local mutations
+    // Branch 1: Returning same user with offline/unsynced local mutations
     if (l1Payload && l1Payload.ownerUid === uid && l1Payload.pendingSync) {
       const localState = l1Payload.state;
-      const localBaseRevision = l1Payload.baseRevision ?? 0;
       const localHash = l1Payload.contentHash ?? computeContentHash(localState);
 
-      if (!serverDoc || serverDoc.revision <= localBaseRevision) {
-        const res = await this.cloudAdapter.saveWorkspaceTransaction(uid, localState, {
-          expectedBaseRevision: serverDoc?.revision ?? 0,
+      if (!serverDoc) {
+        const res = await this.cloudAdapter.saveWorkspace(uid, localState, {
+          revision: 1,
           contentHash: localHash,
           deviceId: this.deviceId,
         });
-        applyAndRecord(localState, res.revision, res.contentHash || localHash, false);
+        applyAndRecord(localState, res.revision, localHash, localState, false);
+        this.attachRealtimeListener();
         return { kind: 'boot-recovered', revision: res.revision };
       }
 
-      // CRITICAL: Check contentHash first to avoid false self-conflict after successful keepalive PATCH
-      if (serverDoc.contentHash && serverDoc.contentHash === localHash) {
-        applyAndRecord(localState, serverDoc.revision, serverDoc.contentHash, false);
+      const serverHash = serverDoc.contentHash || computeContentHash(serverDoc.state);
+
+      // Keepalive REST PATCH already succeeded before tab closed
+      if (serverHash === localHash) {
+        applyAndRecord(localState, serverDoc.revision, serverHash, serverDoc.state, false);
+        this.attachRealtimeListener();
         return { kind: 'boot-self-sync-confirmed', revision: serverDoc.revision };
       }
 
-      // True multi-device conflict at boot -> Diff-only lossless portal merge
-      const mergeRes = mergeIntoPortalSubcanvas(serverDoc.state, localState, {
-        mode: 'conflict-diff',
+      // If no other device edited since our baseRevision, simply upload our offline edits
+      if (serverDoc.revision <= (l1Payload.baseRevision ?? 0)) {
+        const res = await this.cloudAdapter.saveWorkspace(uid, localState, {
+          revision: serverDoc.revision + 1,
+          contentHash: localHash,
+          deviceId: this.deviceId,
+        });
+        applyAndRecord(localState, res.revision, localHash, localState, false);
+        this.attachRealtimeListener();
+        return { kind: 'boot-recovered', revision: res.revision };
+      }
+
+      // Both devices changed while offline -> silent 3-way node-level auto-merge + LWW (zero modals!)
+      const { mergedState, changedRelativeToServer } = mergeConcurrentStates({
+        baseline: l1Payload.baselineHashes ?? null,
+        serverState: serverDoc.state,
+        localState,
+        serverUpdatedAt: serverDoc.updatedAt,
+        localUpdatedAt: l1Payload.updatedAt || Date.now(),
       });
 
-      if (mergeRes.status === 'no-diff') {
-        const serverHash = serverDoc.contentHash || computeContentHash(serverDoc.state);
-        applyAndRecord(serverDoc.state, serverDoc.revision, serverHash, false);
+      if (!changedRelativeToServer) {
+        applyAndRecord(mergedState, serverDoc.revision, serverHash, serverDoc.state, false);
+        this.attachRealtimeListener();
         return { kind: 'cloud-loaded', revision: serverDoc.revision };
       }
 
-      if (mergeRes.status === 'oversize') {
-        downloadStateBackupJson(localState, 'atoll-conflict-backup');
-        const serverHash = serverDoc.contentHash || computeContentHash(serverDoc.state);
-        applyAndRecord(serverDoc.state, serverDoc.revision, serverHash, false);
-        return {
-          kind: 'boot-conflict-oversize',
-          revision: serverDoc.revision,
-          backupJson: mergeRes.backupJson,
-        };
-      }
-
-      const mergedHash = computeContentHash(mergeRes.mergedState);
-      const res = await this.cloudAdapter.saveWorkspaceTransaction(uid, mergeRes.mergedState, {
-        expectedBaseRevision: serverDoc.revision,
+      const mergedHash = computeContentHash(mergedState);
+      const res = await this.cloudAdapter.saveWorkspace(uid, mergedState, {
+        revision: serverDoc.revision + 1,
         contentHash: mergedHash,
         deviceId: this.deviceId,
       });
-      applyAndRecord(mergeRes.mergedState, res.revision, mergedHash, false);
-      return {
-        kind: 'boot-conflict-merged',
-        revision: res.revision,
-        portalNodeId: mergeRes.portalNodeId,
-        containerSubcanvasId: mergeRes.containerSubcanvasId,
-        importedNodeCount: mergeRes.importedNodeCount,
-      };
+      applyAndRecord(mergedState, res.revision, mergedHash, mergedState, false);
+      this.attachRealtimeListener();
+      return { kind: 'boot-merged', revision: res.revision };
     }
 
-    // Branch 2: Pure Guest Data (ownerUid === null) present
-    const isPureGuestOwner = l1Payload === null || l1Payload.ownerUid === null || l1Payload.ownerUid === undefined;
+    // Branch 2: Pure Guest Data (ownerUid === null) created before signing in
+    const isPureGuestOwner =
+      l1Payload === null || l1Payload.ownerUid === null || l1Payload.ownerUid === undefined;
     const guestState = l1Payload?.state ?? currentStoreState;
 
     if (isPureGuestOwner && isNonEmptyAtollState(guestState)) {
       if (!serverDoc || !isNonEmptyAtollState(serverDoc.state)) {
-        // Auto-promote guest workspace to cloud
         const guestHash = computeContentHash(guestState);
-        const res = await this.cloudAdapter.saveWorkspaceTransaction(uid, guestState, {
-          expectedBaseRevision: serverDoc?.revision ?? 0,
+        const res = await this.cloudAdapter.saveWorkspace(uid, guestState, {
+          revision: (serverDoc?.revision ?? 0) + 1,
           contentHash: guestHash,
           deviceId: this.deviceId,
         });
-        applyAndRecord(guestState, res.revision, guestHash, false);
+        applyAndRecord(guestState, res.revision, guestHash, guestState, false);
+        this.attachRealtimeListener();
         return { kind: 'guest-promoted', revision: res.revision };
       }
 
-      // Both guest and cloud have data -> Lossless Portal Isolation Merge
-      const mergeRes = mergeIntoPortalSubcanvas(serverDoc.state, guestState, {
-        mode: 'guest-import',
-      });
+      // Both guest and cloud have data -> isolate guest canvas into '가져온 생각 조각' portal
+      const mergeRes = mergeGuestIntoCloudPortal(serverDoc.state, guestState);
 
       if (mergeRes.status === 'oversize') {
         downloadStateBackupJson(guestState, 'atoll-guest-backup');
         const serverHash = serverDoc.contentHash || computeContentHash(serverDoc.state);
-        applyAndRecord(serverDoc.state, serverDoc.revision, serverHash, false);
+        applyAndRecord(serverDoc.state, serverDoc.revision, serverHash, serverDoc.state, false);
+        this.attachRealtimeListener();
         return {
           kind: 'guest-merge-oversize',
           revision: serverDoc.revision,
@@ -928,12 +1037,19 @@ export class StorageManager {
 
       if (mergeRes.status === 'merged') {
         const mergedHash = computeContentHash(mergeRes.mergedState);
-        const res = await this.cloudAdapter.saveWorkspaceTransaction(uid, mergeRes.mergedState, {
-          expectedBaseRevision: serverDoc.revision,
+        const res = await this.cloudAdapter.saveWorkspace(uid, mergeRes.mergedState, {
+          revision: serverDoc.revision + 1,
           contentHash: mergedHash,
           deviceId: this.deviceId,
         });
-        applyAndRecord(mergeRes.mergedState, res.revision, mergedHash, false);
+        applyAndRecord(
+          mergeRes.mergedState,
+          res.revision,
+          mergedHash,
+          mergeRes.mergedState,
+          false
+        );
+        this.attachRealtimeListener();
         return {
           kind: 'guest-portal-merged',
           revision: res.revision,
@@ -947,7 +1063,6 @@ export class StorageManager {
     // Branch 3: Cloud load (local empty, synced same user, or isolated different ownerUid)
     if (serverDoc) {
       const serverHash = serverDoc.contentHash || computeContentHash(serverDoc.state);
-      // Preserve local viewport & currentSubcanvasId if same user and still valid
       const canKeepLocalView =
         l1Payload?.ownerUid === uid &&
         l1Payload.baseRevision === serverDoc.revision &&
@@ -965,206 +1080,33 @@ export class StorageManager {
           }
         : serverDoc.state;
 
-      applyAndRecord(stateToLoad, serverDoc.revision, serverHash, false);
+      applyAndRecord(stateToLoad, serverDoc.revision, serverHash, serverDoc.state, false);
+      this.attachRealtimeListener();
       return { kind: 'cloud-loaded', revision: serverDoc.revision };
     }
 
     // Branch 4: Both local and cloud empty -> initialize workspace document at revision 1
     const cleanState = createEmptyAtollState();
     const cleanHash = computeContentHash(cleanState);
-    const res = await this.cloudAdapter.saveWorkspaceTransaction(uid, cleanState, {
-      expectedBaseRevision: 0,
+    const res = await this.cloudAdapter.saveWorkspace(uid, cleanState, {
+      revision: 1,
       contentHash: cleanHash,
       deviceId: this.deviceId,
     });
-    applyAndRecord(cleanState, res.revision, cleanHash, false);
+    applyAndRecord(cleanState, res.revision, cleanHash, cleanState, false);
+    this.attachRealtimeListener();
     return { kind: 'cloud-initialized', revision: res.revision };
   }
 
   /**
-   * Resolves an active multi-device revision conflict after user confirmation.
-   */
-  async resolveConflict(
-    strategy: ConflictResolveStrategy,
-    hooks: { applyState: (state: AtollState) => void }
-  ): Promise<ConflictResolveOutcome> {
-    if (!this.conflictState || !this.activeUid || !this.cloudAdapter) {
-      return { ok: false, message: '해결할 충돌 상태가 없습니다.' };
-    }
-
-    const { serverDoc, localState } = this.conflictState;
-    const uid = this.activeUid;
-
-    if (strategy === 'download-and-accept-cloud') {
-      downloadStateBackupJson(localState, 'atoll-conflict-backup');
-      const serverHash = serverDoc.contentHash || computeContentHash(serverDoc.state);
-      this.conflictState = null;
-      this.latestState = serverDoc.state;
-      this.baseRevision = serverDoc.revision;
-      this.lastSyncedContentHash = serverHash;
-      this.pendingSync = false;
-      this.estimatedDocBytes = estimatePayloadBytes(serverDoc.state);
-      this.saveL1Sync(serverDoc.state, {
-        ownerUid: uid,
-        baseRevision: serverDoc.revision,
-        pendingSync: false,
-        contentHash: serverHash,
-        deviceId: this.deviceId,
-      });
-      this.runWithoutTracking(() => {
-        hooks.applyState(serverDoc.state);
-      });
-      this.setStatus('saved');
-      this.setCloudStatus('cloud-synced');
-      return {
-        ok: true,
-        strategy,
-        revision: serverDoc.revision,
-      };
-    }
-
-    if (strategy === 'force-overwrite') {
-      const res = await this.flushToCloud({ manual: true, forceOverwrite: true });
-      if (!res.ok) {
-        return {
-          ok: false,
-          message: res.message || '강제 덮어쓰기에 실패했습니다.',
-        };
-      }
-      return {
-        ok: true,
-        strategy,
-        revision: res.revision ?? this.baseRevision,
-      };
-    }
-
-    // Default: 'portal-merge' (Diff-only lossless backup portal)
-    const mergeRes = mergeIntoPortalSubcanvas(serverDoc.state, localState, {
-      mode: 'conflict-diff',
-    });
-
-    if (mergeRes.status === 'no-diff') {
-      const serverHash = serverDoc.contentHash || computeContentHash(serverDoc.state);
-      this.conflictState = null;
-      this.latestState = serverDoc.state;
-      this.baseRevision = serverDoc.revision;
-      this.lastSyncedContentHash = serverHash;
-      this.pendingSync = false;
-      this.saveL1Sync(serverDoc.state, {
-        ownerUid: uid,
-        baseRevision: serverDoc.revision,
-        pendingSync: false,
-        contentHash: serverHash,
-        deviceId: this.deviceId,
-      });
-      this.runWithoutTracking(() => {
-        hooks.applyState(serverDoc.state);
-      });
-      this.setStatus('saved');
-      this.setCloudStatus('cloud-synced');
-      return { ok: true, strategy, revision: serverDoc.revision };
-    }
-
-    if (mergeRes.status === 'oversize') {
-      downloadStateBackupJson(localState, 'atoll-conflict-backup');
-      const serverHash = serverDoc.contentHash || computeContentHash(serverDoc.state);
-      this.conflictState = null;
-      this.latestState = serverDoc.state;
-      this.baseRevision = serverDoc.revision;
-      this.lastSyncedContentHash = serverHash;
-      this.pendingSync = false;
-      this.saveL1Sync(serverDoc.state, {
-        ownerUid: uid,
-        baseRevision: serverDoc.revision,
-        pendingSync: false,
-        contentHash: serverHash,
-        deviceId: this.deviceId,
-      });
-      this.runWithoutTracking(() => {
-        hooks.applyState(serverDoc.state);
-      });
-      this.setStatus('saved');
-      this.setCloudStatus('cloud-synced');
-      return {
-        ok: true,
-        strategy,
-        revision: serverDoc.revision,
-        usedOversizeFallback: true,
-      };
-    }
-
-    const mergedHash = computeContentHash(mergeRes.mergedState);
-    try {
-      this.setCloudStatus('syncing');
-      const commitRes = await this.cloudAdapter.saveWorkspaceTransaction(
-        uid,
-        mergeRes.mergedState,
-        {
-          expectedBaseRevision: serverDoc.revision,
-          contentHash: mergedHash,
-          deviceId: this.deviceId,
-        }
-      );
-
-      this.conflictState = null;
-      this.latestState = mergeRes.mergedState;
-      this.baseRevision = commitRes.revision;
-      this.lastSyncedContentHash = mergedHash;
-      this.pendingSync = false;
-      this.lastSyncedAt = commitRes.updatedAt;
-      this.estimatedDocBytes = estimatePayloadBytes(mergeRes.mergedState);
-
-      this.saveL1Sync(mergeRes.mergedState, {
-        ownerUid: uid,
-        baseRevision: commitRes.revision,
-        pendingSync: false,
-        contentHash: mergedHash,
-        deviceId: this.deviceId,
-      });
-
-      this.runWithoutTracking(() => {
-        hooks.applyState(mergeRes.mergedState);
-      });
-
-      this.setStatus('saved');
-      this.setCloudStatus('cloud-synced');
-      return {
-        ok: true,
-        strategy,
-        revision: commitRes.revision,
-        portalNodeId: mergeRes.portalNodeId,
-        containerSubcanvasId: mergeRes.containerSubcanvasId,
-        importedNodeCount: mergeRes.importedNodeCount,
-      };
-    } catch (err) {
-      if (err instanceof FirestoreConflictError) {
-        this.conflictState = {
-          serverDoc: err.serverDoc,
-          localState,
-        };
-        this.setCloudStatus('conflict', '병합 중 또 다른 기기의 최신 변경이 감지되었습니다. 다시 선택해 주세요.');
-        return { ok: false, message: '병합 중 새로운 변경이 감지되어 다시 확인이 필요합니다.' };
-      }
-      const msg = err instanceof Error ? err.message : '충돌 병합 저장에 실패했습니다.';
-      this.setCloudStatus('error', msg);
-      return { ok: false, message: msg };
-    }
-  }
-
-  /**
    * Attempts to flush pending local mutations before sign-out.
-   * Never clears local data if cloud commit fails (protects against offline data loss).
    */
   async prepareSignOut(): Promise<{
     canSignOutSafely: boolean;
-    reason?: 'offline' | 'error' | 'conflict';
+    reason?: 'offline' | 'error';
   }> {
-    if (!this.activeUid || (!this.pendingSync && !this.conflictState)) {
+    if (!this.activeUid || !this.pendingSync) {
       return { canSignOutSafely: true };
-    }
-
-    if (this.conflictState) {
-      return { canSignOutSafely: false, reason: 'conflict' };
     }
 
     const res = await this.flushToCloud({ manual: true });
@@ -1172,9 +1114,6 @@ export class StorageManager {
       return { canSignOutSafely: true };
     }
 
-    if (res.reason === 'conflict') {
-      return { canSignOutSafely: false, reason: 'conflict' };
-    }
     if (res.reason === 'offline') {
       return { canSignOutSafely: false, reason: 'offline' };
     }
@@ -1182,20 +1121,29 @@ export class StorageManager {
   }
 
   /**
-   * Clears cloud session state, L1 localStorage, and resets the store to an empty guest workspace.
+   * Unsubscribes realtime stream, clears session & L1 storage, and resets store to empty guest state.
    */
   async completeSignOutReset(hooks: { resetStore: () => void }): Promise<void> {
     this.clearCloudTimers();
+    if (this.hiddenIdleTimer) {
+      clearTimeout(this.hiddenIdleTimer);
+      this.hiddenIdleTimer = null;
+    }
+    this.unsubscribeRealtime();
     this.activeUid = null;
+    this.authHooks = null;
     this.deferredAuthHooks = null;
     this.baseRevision = 0;
     this.pendingSync = false;
     this.lastSyncedContentHash = null;
+    this.baselineHashes = null;
     this.latestState = null;
+    this.localContentUpdatedAt = 0;
     this.lastSyncedAt = null;
     this.estimatedDocBytes = 0;
-    this.conflictState = null;
     this.retryAttempt = 0;
+    this.editingNodeIds.clear();
+    this.draggingNodeIds.clear();
 
     await this.adapter.clearState();
 
@@ -1213,7 +1161,6 @@ export class StorageManager {
     if (
       this.activeUid &&
       this.pendingSync &&
-      !this.conflictState &&
       this.cloudAdapter?.flushViaKeepalive &&
       this.latestState
     ) {
@@ -1225,7 +1172,7 @@ export class StorageManager {
         uid: this.activeUid,
         idToken,
         state: this.latestState,
-        nextRevision: this.baseRevision + 1,
+        nextRevision: Math.max(1, this.baseRevision + 1),
         contentHash: hash,
         deviceId: this.deviceId,
       });
@@ -1245,25 +1192,42 @@ export class StorageManager {
       if (typeof document === 'undefined') return;
       if (document.visibilityState === 'hidden') {
         this.flush();
-        if (this.activeUid && this.pendingSync && !this.conflictState) {
+        if (this.activeUid && this.pendingSync) {
           void this.flushToCloud();
         }
+        // Pause realtime WebSocket after prolonged idle in background to save reconnect Reads
+        if (this.activeUid && this.hiddenIdleTimeoutMs > 0 && !this.hiddenIdleTimer) {
+          this.hiddenIdleTimer = setTimeout(() => {
+            this.hiddenIdleTimer = null;
+            this.unsubscribeRealtime();
+          }, this.hiddenIdleTimeoutMs);
+        }
       } else if (document.visibilityState === 'visible') {
+        if (this.hiddenIdleTimer) {
+          clearTimeout(this.hiddenIdleTimer);
+          this.hiddenIdleTimer = null;
+        }
         if (this.activeUid && this.refreshIdTokenIfNeeded) {
           void this.refreshIdTokenIfNeeded();
+        }
+        if (this.activeUid && this.cloudAdapter && !this.snapshotUnsubscribe && this.isCurrentlyOnline()) {
+          this.attachRealtimeListener();
         }
       }
     };
     this.handleOnlineRef = () => {
       if (!this.activeUid) return;
-      if (this.deferredAuthHooks || (this.pendingSync && !this.conflictState)) {
+      if (this.deferredAuthHooks || this.pendingSync) {
         void this.flushToCloud();
-      } else if (!this.conflictState) {
+      } else {
         this.setCloudStatus('cloud-synced');
+      }
+      if (this.cloudAdapter && !this.snapshotUnsubscribe) {
+        this.attachRealtimeListener();
       }
     };
     this.handleOfflineRef = () => {
-      if (this.activeUid && !this.conflictState) {
+      if (this.activeUid) {
         this.setCloudStatus('offline', '오프라인 상태입니다. 변경사항은 로컬에 안전하게 보관됩니다.');
       }
     };
@@ -1284,10 +1248,15 @@ export class StorageManager {
 
   destroy(): void {
     this.clearCloudTimers();
+    if (this.hiddenIdleTimer) {
+      clearTimeout(this.hiddenIdleTimer);
+      this.hiddenIdleTimer = null;
+    }
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
     }
+    this.unsubscribeRealtime();
 
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       if (this.handleBeforeUnloadRef) {
@@ -1316,6 +1285,6 @@ export class StorageManager {
 
 export const defaultStorageManager = new StorageManager(defaultLocalStorageAdapter, 400, {
   immediateLocalSync: true,
-  cloudDebounceMs: 3000,
-  cloudMaxWaitMs: 30000,
+  cloudDebounceMs: 2000,
+  cloudMaxWaitMs: 20000,
 });

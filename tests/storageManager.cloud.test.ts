@@ -4,11 +4,11 @@ import { StorageManager } from '../src/storage/storageManager';
 import {
   CloudSyncAdapter,
   CloudWorkspaceDoc,
-  FirestoreConflictError,
-  SaveWorkspaceTransactionOptions,
-  SaveWorkspaceTransactionResult,
+  SaveWorkspaceOptions,
+  SaveWorkspaceResult,
 } from '../src/storage/firestoreAdapter';
 import { computeContentHash } from '../src/storage/contentHash';
+import { computeBaselineHashes } from '../src/storage/stateMerger';
 import { AtollState } from '../src/state/types';
 
 class MockLocalStorage {
@@ -31,10 +31,14 @@ class MockLocalStorage {
   }
 }
 
-class MockCloudServerAdapter implements CloudSyncAdapter {
+class MockRealtimeCloudAdapter implements CloudSyncAdapter {
   docs: Record<string, CloudWorkspaceDoc> = {};
   loadCalls = 0;
   saveCalls = 0;
+  activeListeners: Map<
+    string,
+    Set<{ onDoc: (doc: CloudWorkspaceDoc | null) => void; onError: (err: Error) => void }>
+  > = new Map();
   keepaliveCalls: Array<{
     uid: string;
     idToken: string;
@@ -48,59 +52,54 @@ class MockCloudServerAdapter implements CloudSyncAdapter {
     return doc ? structuredClone(doc) : null;
   }
 
-  async saveWorkspaceTransaction(
+  async saveWorkspace(
     uid: string,
     state: AtollState,
-    options: SaveWorkspaceTransactionOptions
-  ): Promise<SaveWorkspaceTransactionResult> {
+    options: SaveWorkspaceOptions
+  ): Promise<SaveWorkspaceResult> {
     this.saveCalls += 1;
-    const existing = this.docs[uid];
-
-    if (!existing) {
-      const nextDoc: CloudWorkspaceDoc = {
-        schemaVersion: 1,
-        revision: 1,
-        updatedAt: Date.now(),
-        lastUpdatedByDeviceId: options.deviceId,
-        contentHash: options.contentHash,
-        state: structuredClone(state),
-      };
-      this.docs[uid] = nextDoc;
-      return {
-        revision: 1,
-        updatedAt: nextDoc.updatedAt,
-        contentHash: options.contentHash,
-      };
-    }
-
-    if (!options.forceOverwrite && existing.revision > options.expectedBaseRevision) {
-      if (existing.contentHash === options.contentHash) {
-        return {
-          revision: existing.revision,
-          updatedAt: existing.updatedAt,
-          contentHash: existing.contentHash,
-          alreadySynced: true,
-        };
-      }
-      throw new FirestoreConflictError(structuredClone(existing));
-    }
-
-    // Strictly increment from existing server revision + 1 (matches firestore.rules)
-    const nextRevision = existing.revision + 1;
     const nextDoc: CloudWorkspaceDoc = {
       schemaVersion: 1,
-      revision: nextRevision,
-      updatedAt: Date.now(),
+      revision: Math.max(1, Math.floor(options.revision)),
+      updatedAt: options.updatedAt ?? Date.now(),
       lastUpdatedByDeviceId: options.deviceId,
       contentHash: options.contentHash,
       state: structuredClone(state),
     };
     this.docs[uid] = nextDoc;
+    this.emitSnapshot(uid, nextDoc);
     return {
-      revision: nextRevision,
+      revision: nextDoc.revision,
       updatedAt: nextDoc.updatedAt,
-      contentHash: options.contentHash,
+      contentHash: nextDoc.contentHash,
     };
+  }
+
+  subscribeWorkspace(
+    uid: string,
+    callbacks: { onDoc: (doc: CloudWorkspaceDoc | null) => void; onError: (err: Error) => void }
+  ): () => void {
+    if (!this.activeListeners.has(uid)) {
+      this.activeListeners.set(uid, new Set());
+    }
+    const set = this.activeListeners.get(uid)!;
+    set.add(callbacks);
+    return () => {
+      set.delete(callbacks);
+    };
+  }
+
+  pushRemoteUpdate(uid: string, remoteDoc: CloudWorkspaceDoc): void {
+    this.docs[uid] = structuredClone(remoteDoc);
+    this.emitSnapshot(uid, remoteDoc);
+  }
+
+  private emitSnapshot(uid: string, doc: CloudWorkspaceDoc | null): void {
+    const set = this.activeListeners.get(uid);
+    if (!set) return;
+    for (const cb of set) {
+      cb.onDoc(doc ? structuredClone(doc) : null);
+    }
   }
 
   flushViaKeepalive(params: {
@@ -145,10 +144,10 @@ function makeState(title: string, extra?: Partial<AtollState>): AtollState {
   };
 }
 
-describe('StorageManager Dual L1/L2 Cloud Sync Pipeline', () => {
+describe('StorageManager Real-Time Streaming & 3-Way Auto-Merge Pipeline', () => {
   let mockStorage: MockLocalStorage;
   let localAdapter: LocalStorageAdapter;
-  let cloudAdapter: MockCloudServerAdapter;
+  let cloudAdapter: MockRealtimeCloudAdapter;
   let onlineFlag: boolean;
   let windowListeners: Record<string, Array<() => void>>;
   let documentListeners: Record<string, Array<() => void>>;
@@ -158,8 +157,8 @@ describe('StorageManager Dual L1/L2 Cloud Sync Pipeline', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     mockStorage = new MockLocalStorage();
-    localAdapter = new LocalStorageAdapter('atoll_test_cloud_key');
-    cloudAdapter = new MockCloudServerAdapter();
+    localAdapter = new LocalStorageAdapter('atoll_test_realtime_key');
+    cloudAdapter = new MockRealtimeCloudAdapter();
     onlineFlag = true;
     windowListeners = {};
     documentListeners = {};
@@ -203,8 +202,9 @@ describe('StorageManager Dual L1/L2 Cloud Sync Pipeline', () => {
     const manager = new StorageManager(localAdapter, 400, {
       immediateLocalSync: true,
       cloudAdapter,
-      cloudDebounceMs: 3000,
-      cloudMaxWaitMs: 30000,
+      cloudDebounceMs: 2000,
+      cloudMaxWaitMs: 20000,
+      hiddenIdleTimeoutMs: 5 * 60 * 1000,
       getIdToken: () => token,
       isOnline: () => onlineFlag,
     });
@@ -231,15 +231,15 @@ describe('StorageManager Dual L1/L2 Cloud Sync Pipeline', () => {
     expect(outcome.kind).toBe('guest-promoted');
     expect(cloudAdapter.saveCalls).toBe(1);
 
-    // Viewport pan/zoom & subcanvas navigation -> 0 cloud writes!
+    // Viewport pan/zoom & subcanvas navigation -> 0 cloud writes
     manager.scheduleSave({ ...activeState, viewport: { x: 250, y: -120, zoom: 1.5 } });
     manager.scheduleSave({ ...activeState, currentSubcanvasId: 'sub1' });
     expect(localAdapter.loadStateSync()?.state.currentSubcanvasId).toBe('sub1');
 
-    await vi.advanceTimersByTimeAsync(35_000);
+    await vi.advanceTimersByTimeAsync(25_000);
     expect(cloudAdapter.saveCalls).toBe(1);
 
-    // Edit content, then undo back to original hash before 3s -> 0 cloud writes!
+    // Edit content, then undo back to original hash before 2s -> 0 cloud writes
     manager.scheduleSave({
       ...activeState,
       nodes: {
@@ -250,10 +250,10 @@ describe('StorageManager Dual L1/L2 Cloud Sync Pipeline', () => {
     expect(localAdapter.loadStateSync()?.pendingSync).toBe(true);
     manager.scheduleSave(activeState);
     expect(localAdapter.loadStateSync()?.pendingSync).toBe(false);
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(3000);
     expect(cloudAdapter.saveCalls).toBe(1);
 
-    // Continuous edits every 1.5s -> triggers 30s MaxWait forced commit!
+    // Continuous edits every 1s -> triggers 20s MaxWait forced commit
     for (let i = 1; i <= 21; i++) {
       manager.scheduleSave({
         ...activeState,
@@ -262,14 +262,13 @@ describe('StorageManager Dual L1/L2 Cloud Sync Pipeline', () => {
           'node-Initial': { ...activeState.nodes['node-Initial'], content: `Edit ${i}` },
         },
       });
-      await vi.advanceTimersByTimeAsync(1500);
+      await vi.advanceTimersByTimeAsync(1000);
     }
 
     expect(cloudAdapter.saveCalls).toBeGreaterThanOrEqual(2);
-    expect(cloudAdapter.docs['u1'].revision).toBeGreaterThanOrEqual(2);
   });
 
-  it('handles 3-way login: guest-portal-merged when both guest and cloud have data, and isolates leftover other-user L1 data', async () => {
+  it('handles pre-login guest portal isolation and isolates leftover other-user L1 data', async () => {
     const cloudState = makeState('CloudWork');
     cloudAdapter.docs['user-A'] = {
       schemaVersion: 1,
@@ -322,141 +321,235 @@ describe('StorageManager Dual L1/L2 Cloud Sync Pipeline', () => {
     expect(Object.keys(appState.nodes)).toEqual(['node-UserBOnly']);
   });
 
-  it('prevents false self-conflict after keepalive REST PATCH succeeded in previous session', async () => {
-    const editedState = makeState('SavedViaKeepalive');
-    const hash = computeContentHash(editedState);
+  it('confirms keepalive self-sync and performs silent 3-way boot auto-merge without modals when offline edits diverge', async () => {
+    const base = makeState('Shared');
+    const hash = computeContentHash(base);
 
-    // L1 still shows pendingSync: true, baseRevision: 5 (because pagehide cannot await response)
-    localAdapter.saveStateSync(editedState, {
+    // Case 1: keepalive REST PATCH already succeeded
+    localAdapter.saveStateSync(base, {
       ownerUid: 'u1',
       baseRevision: 5,
       pendingSync: true,
       contentHash: hash,
+      baselineHashes: computeBaselineHashes(base),
     });
-
-    // Server already received the keepalive PATCH and bumped revision to 6 with exact same contentHash!
     cloudAdapter.docs['u1'] = {
       schemaVersion: 1,
       revision: 6,
       updatedAt: Date.now(),
       lastUpdatedByDeviceId: 'prev-tab',
       contentHash: hash,
-      state: editedState,
+      state: base,
     };
 
-    const manager = createManager();
-    let appState = editedState;
-    const outcome = await manager.handleUserAuthenticated('u1', {
+    const manager1 = createManager();
+    let appState = base;
+    const outcome1 = await manager1.handleUserAuthenticated('u1', {
       getCurrentState: () => appState,
       applyState: (s) => {
         appState = s;
       },
     });
+    expect(outcome1.kind).toBe('boot-self-sync-confirmed');
+    expect(manager1.getCloudSyncState().pendingSync).toBe(false);
 
-    expect(outcome.kind).toBe('boot-self-sync-confirmed');
-    expect(outcome.revision).toBe(6);
-    expect(manager.getCloudSyncState().pendingSync).toBe(false);
-    expect(manager.getCloudSyncState().baseRevision).toBe(6);
-    // Zero conflict backup portals created!
-    expect(Object.keys(appState.nodes)).toEqual(['node-SavedViaKeepalive']);
-  });
+    // Case 2: Both devices added different cards offline -> silent 3-way boot-merged!
+    const localOffline: AtollState = {
+      ...base,
+      nodes: {
+        ...base.nodes,
+        'local-card': {
+          id: 'local-card',
+          type: 'memo',
+          x: 200,
+          y: 200,
+          width: 260,
+          height: 140,
+          title: 'Added Offline',
+        },
+      },
+    };
+    const serverUpdated: AtollState = {
+      ...base,
+      nodes: {
+        ...base.nodes,
+        'mobile-card': {
+          id: 'mobile-card',
+          type: 'memo',
+          x: 400,
+          y: 100,
+          width: 260,
+          height: 140,
+          title: 'Added From Mobile',
+        },
+      },
+    };
 
-  it('creates Diff-only conflict backup portal at boot when server has truly different contentHash', async () => {
-    const localState = makeState('LocalOfflineEdit');
-    const serverState = makeState('RemoteDeviceEdit');
-
-    localAdapter.saveStateSync(localState, {
-      ownerUid: 'u1',
+    localAdapter.saveStateSync(localOffline, {
+      ownerUid: 'u2',
       baseRevision: 5,
       pendingSync: true,
-      contentHash: computeContentHash(localState),
+      contentHash: computeContentHash(localOffline),
+      baselineHashes: computeBaselineHashes(base),
+      updatedAt: 2000,
     });
-
-    cloudAdapter.docs['u1'] = {
+    cloudAdapter.docs['u2'] = {
       schemaVersion: 1,
       revision: 6,
-      updatedAt: Date.now(),
+      updatedAt: 3000,
       lastUpdatedByDeviceId: 'mobile',
-      contentHash: computeContentHash(serverState),
-      state: serverState,
+      contentHash: computeContentHash(serverUpdated),
+      state: serverUpdated,
     };
 
-    const manager = createManager();
-    let appState = localState;
-    const outcome = await manager.handleUserAuthenticated('u1', {
-      getCurrentState: () => appState,
+    const manager2 = createManager();
+    let appState2 = localOffline;
+    const outcome2 = await manager2.handleUserAuthenticated('u2', {
+      getCurrentState: () => appState2,
       applyState: (s) => {
-        appState = s;
+        appState2 = s;
       },
     });
 
-    expect(outcome.kind).toBe('boot-conflict-merged');
-    if (outcome.kind === 'boot-conflict-merged') {
-      expect(outcome.revision).toBe(7);
-      expect(appState.nodes['node-RemoteDeviceEdit']).toBeDefined();
-      expect(appState.nodes[outcome.portalNodeId].title).toContain('동기화 충돌 백업');
-    }
+    expect(outcome2.kind).toBe('boot-merged');
+    expect(appState2.nodes['node-Shared']).toBeDefined();
+    expect(appState2.nodes['local-card']).toBeDefined();
+    expect(appState2.nodes['mobile-card']).toBeDefined();
   });
 
-  it('pauses without overwriting during live conflict and supports force-overwrite with serverDoc.revision + 1', async () => {
-    const v1 = makeState('V1');
+  it('streams remote onSnapshot changes in real time while protecting actively edited local nodes', async () => {
+    const initial: AtollState = {
+      currentSubcanvasId: null,
+      nodes: {
+        'node-A': {
+          id: 'node-A',
+          type: 'memo',
+          x: 100,
+          y: 100,
+          width: 260,
+          height: 140,
+          title: 'Card A',
+          content: 'Original A',
+        },
+        'node-B': {
+          id: 'node-B',
+          type: 'memo',
+          x: 400,
+          y: 100,
+          width: 260,
+          height: 140,
+          title: 'Card B',
+          content: 'Original B',
+        },
+      },
+      edges: {},
+      stacks: {},
+      vault: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+      subcanvases: {},
+    };
+
     cloudAdapter.docs['u1'] = {
       schemaVersion: 1,
       revision: 1,
-      updatedAt: Date.now() - 5000,
-      lastUpdatedByDeviceId: 'pc',
-      contentHash: computeContentHash(v1),
-      state: v1,
+      updatedAt: 1000,
+      lastUpdatedByDeviceId: 'other-pc',
+      contentHash: computeContentHash(initial),
+      state: initial,
     };
 
     const manager = createManager();
-    let appState = v1;
+    let appState = initial;
     await manager.handleUserAuthenticated('u1', {
       getCurrentState: () => appState,
       applyState: (s) => {
         appState = s;
       },
     });
+    expect(manager.getCloudSyncState().isRealtimeConnected).toBe(true);
 
-    // Meanwhile another device updates server to revision 4
-    const v4 = makeState('RemoteV4');
+    // User starts actively typing in node-A
+    manager.setNodeEditing('node-A', true);
+    const localDraftA: AtollState = {
+      ...appState,
+      nodes: {
+        ...appState.nodes,
+        'node-A': {
+          ...appState.nodes['node-A'],
+          content: 'Drafting A right now...',
+        },
+      },
+    };
+    appState = localDraftA;
+    manager.scheduleSave(localDraftA);
+
+    // Remote device pushes update touching BOTH node-A and node-B!
+    const remoteUpdate: AtollState = {
+      ...initial,
+      nodes: {
+        'node-A': {
+          ...initial.nodes['node-A'],
+          content: 'Remote stale overwrite on A',
+        },
+        'node-B': {
+          ...initial.nodes['node-B'],
+          content: 'Remote update on B!',
+        },
+      },
+    };
+    cloudAdapter.pushRemoteUpdate('u1', {
+      schemaVersion: 1,
+      revision: 2,
+      updatedAt: 999999, // Even newer timestamp!
+      lastUpdatedByDeviceId: 'mobile-device',
+      contentHash: computeContentHash(remoteUpdate),
+      state: remoteUpdate,
+    });
+
+    // node-B updated immediately from stream, while active node-A stays protected!
+    expect(appState.nodes['node-B'].content).toBe('Remote update on B!');
+    expect(appState.nodes['node-A'].content).toBe('Drafting A right now...');
+  });
+
+  it('pauses realtime listener after 5m hidden idle and re-attaches when visible', async () => {
+    const initial = makeState('IdleTest');
     cloudAdapter.docs['u1'] = {
       schemaVersion: 1,
-      revision: 4,
-      updatedAt: Date.now(),
-      lastUpdatedByDeviceId: 'tablet',
-      contentHash: computeContentHash(v4),
-      state: v4,
+      revision: 1,
+      updatedAt: 1000,
+      lastUpdatedByDeviceId: 'pc',
+      contentHash: computeContentHash(initial),
+      state: initial,
     };
 
-    // User edits locally and hits 3s debounce
-    const localV2 = makeState('LocalUnsavedWork');
-    appState = localV2;
-    manager.scheduleSave(localV2);
-    await vi.advanceTimersByTimeAsync(3100);
-
-    // Sync paused in conflict state without overwriting active appState!
-    expect(manager.getCloudSyncState().status).toBe('conflict');
-    expect(manager.getCloudSyncState().conflict?.serverDoc.revision).toBe(4);
-    expect(appState.nodes['node-LocalUnsavedWork']).toBeDefined();
-
-    // Force-overwrite commits cleanly with serverDoc.revision + 1 (= 5), not baseRevision + 1 (= 2)!
-    const resolveRes = await manager.resolveConflict('force-overwrite', {
+    const manager = createManager();
+    let appState = initial;
+    await manager.handleUserAuthenticated('u1', {
+      getCurrentState: () => appState,
       applyState: (s) => {
         appState = s;
       },
     });
+    expect(manager.getCloudSyncState().isRealtimeConnected).toBe(true);
 
-    expect(resolveRes.ok).toBe(true);
-    if (resolveRes.ok) {
-      expect(resolveRes.revision).toBe(5);
-    }
-    expect(cloudAdapter.docs['u1'].revision).toBe(5);
-    expect(cloudAdapter.docs['u1'].state.nodes['node-LocalUnsavedWork']).toBeDefined();
-    expect(manager.getCloudSyncState().status).toBe('cloud-synced');
+    mockVisibilityState = 'hidden';
+    for (const fn of documentListeners['visibilitychange'] ?? []) fn();
+
+    // Short tab switch (10s) keeps socket open
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(manager.getCloudSyncState().isRealtimeConnected).toBe(true);
+
+    // Idle hidden > 5 minutes closes socket
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+    expect(manager.getCloudSyncState().isRealtimeConnected).toBe(false);
+
+    // Returning visible re-attaches socket automatically
+    mockVisibilityState = 'visible';
+    for (const fn of documentListeners['visibilitychange'] ?? []) fn();
+    expect(manager.getCloudSyncState().isRealtimeConnected).toBe(true);
   });
 
-  it('blocks sign-out safely when offline with unsynced changes, flushes on reconnect, and sends keepalive on pagehide', async () => {
+  it('blocks sign-out safely when offline with unsynced changes, sends keepalive on pagehide, and auto-flushes on reconnect', async () => {
     const initial = makeState('Initial');
     const manager = createManager('fresh-token-xyz');
     let appState = initial;
@@ -467,7 +560,6 @@ describe('StorageManager Dual L1/L2 Cloud Sync Pipeline', () => {
       },
     });
 
-    // Go offline and make an edit
     onlineFlag = false;
     for (const fn of windowListeners['offline'] ?? []) fn();
 
@@ -476,13 +568,11 @@ describe('StorageManager Dual L1/L2 Cloud Sync Pipeline', () => {
     expect(manager.getCloudSyncState().status).toBe('offline');
     expect(manager.getCloudSyncState().pendingSync).toBe(true);
 
-    // Attempt sign-out while offline -> MUST refuse and preserve local data!
     const signOutCheck = await manager.prepareSignOut();
     expect(signOutCheck.canSignOutSafely).toBe(false);
     expect(signOutCheck.reason).toBe('offline');
     expect(localAdapter.loadStateSync()?.state.nodes['node-OfflineWork']).toBeDefined();
 
-    // Simulate pagehide while pendingSync === true -> triggers keepalive with baseRevision + 1
     for (const fn of windowListeners['pagehide'] ?? []) fn();
     expect(cloudAdapter.keepaliveCalls).toHaveLength(1);
     expect(cloudAdapter.keepaliveCalls[0]).toMatchObject({
@@ -492,7 +582,6 @@ describe('StorageManager Dual L1/L2 Cloud Sync Pipeline', () => {
       contentHash: computeContentHash(offlineEdit),
     });
 
-    // Simulate network reconnect -> automatically flushes pendingSync to cloud!
     onlineFlag = true;
     for (const fn of windowListeners['online'] ?? []) fn();
     await vi.waitFor(() => {
