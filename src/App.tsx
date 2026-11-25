@@ -4,13 +4,16 @@ import { TopNavbar } from './components/TopNavbar';
 import { QuickCaptureBar } from './components/QuickCaptureBar';
 import { BalloonVault } from './components/BalloonVault';
 import { LandingCapture } from './components/LandingCapture';
-import { MobileFAB } from './components/MobileFAB';
 import { CloudSyncDialogs } from './components/CloudSyncDialogs';
-import { defaultStorageManager, useAtollStoreInstance } from './hooks/useAtollStore';
+import {
+  defaultStorageManager,
+  hasPersistedData,
+  useAtollStoreInstance,
+} from './hooks/useAtollStore';
 import { Toaster, toast } from 'sonner';
 
 export default function App() {
-  const [showLanding, setShowLanding] = useState(true);
+  const [showLanding, setShowLanding] = useState(!hasPersistedData);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
   const storeInstance = useAtollStoreInstance();
 
@@ -71,20 +74,14 @@ export default function App() {
       if (isCmdOrCtrl && e.key.toLowerCase() === 'z') {
         if (e.shiftKey) {
           e.preventDefault();
-          if (storeInstance.redo()) {
-            toast.info('다시 실행했습니다.');
-          }
+          storeInstance.redo();
         } else {
           e.preventDefault();
-          if (storeInstance.undo()) {
-            toast.info('작업을 취소했습니다.');
-          }
+          storeInstance.undo();
         }
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'y' && !isMac) {
         e.preventDefault();
-        if (storeInstance.redo()) {
-          toast.info('다시 실행했습니다.');
-        }
+        storeInstance.redo();
       }
     };
 
@@ -109,7 +106,6 @@ export default function App() {
         onOpenChange={setQuickCaptureOpen}
       />
       <BalloonVault />
-      <MobileFAB />
 
       {/* 1. Initial Thought Capture Landing View */}
       {showLanding && (
@@ -123,10 +119,12 @@ export default function App() {
 
       <Toaster
         theme="light"
-        position="top-right"
+        position="bottom-center"
+        visibleToasts={2}
+        duration={2200}
         toastOptions={{
           className:
-            '!bg-white !text-[#27374D] !border-[#DDE6ED] !shadow-xl !rounded-[4px] !text-xs',
+            '!bg-white/95 !backdrop-blur-md !text-[#27374D] !border-[#DDE6ED] !shadow-md !rounded-[4px] !text-xs !py-2 !px-3',
         }}
       />
     </div>

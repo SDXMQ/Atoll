@@ -3,14 +3,11 @@ import {
   Sparkles,
   Lightbulb,
   Code2,
-  Eye,
   HelpCircle,
   PlusCircle,
   FolderPlus,
   ChevronRight,
   Home,
-  Search,
-  Check,
   AlertTriangle,
   LogIn,
   LogOut,
@@ -29,7 +26,6 @@ import {
   useCloudSyncState,
 } from '../hooks/useAtollStore';
 import { Button } from './ui/button';
-import { Badge } from './ui/badge';
 import { Separator } from './ui/separator';
 import {
   Dialog,
@@ -100,7 +96,6 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
     const newSubId = storeInstance.createSubcanvas(trimmed, parentId);
     storeInstance.enterSubcanvas(newSubId);
     setSubpageModalOpen(false);
-    toast.success(`'${trimmed}' 하위 페이지로 이동했습니다.`);
   };
 
   const handleNavigateToBreadcrumb = (subId: string | null) => {
@@ -113,15 +108,10 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
     }
   };
 
-  const handleAddNode = (type: 'memo' | 'code' | 'preview') => {
+  const handleAddNode = (type: 'memo' | 'code') => {
     const { x, y } = getCurrentViewportCenter(40);
 
-    const defaultTitle =
-      type === 'memo'
-        ? '새 메모'
-        : type === 'code'
-        ? 'JS 코드 샌드박스'
-        : '결과 프리뷰';
+    const defaultTitle = type === 'memo' ? '새 메모' : 'JS 코드 샌드박스';
 
     const defaultContent =
       type === 'code'
@@ -139,8 +129,6 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
       content: defaultContent,
       subcanvasId: currentSubId ?? undefined,
     });
-
-    toast.success(`${defaultTitle} 블럭이 생성되었습니다.`);
   };
 
 
@@ -211,63 +199,44 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
             </Tooltip>
           </nav>
 
-          {/* Metric Badges & Persistence Status */}
-          <dl className="hidden lg:flex items-center gap-2 ml-1 m-0">
-            <div className="flex items-center">
-              <dt className="sr-only">활성 블럭 수</dt>
-              <dd className="m-0">
-                <Badge variant="default" className="h-5 px-1.5 font-mono text-[10px] rounded-[2px]">
-                  {activeNodesCount} 블럭
-                </Badge>
-              </dd>
+          {/* Semantic Metric & Persistence Status (Minimal: show only non-nominal cloud states) */}
+          <dl className="flex items-center gap-2 ml-1 m-0">
+            <div className="sr-only">
+              <dt>활성 블럭 수</dt>
+              <dd>{activeNodesCount} 블럭</dd>
             </div>
 
             <div className="flex items-center gap-1 text-[10px] font-mono text-[#526D82]">
               <dt className="sr-only">저장 동기화 상태</dt>
               <dd className="m-0">
                 {!authState.user ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="flex items-center gap-1 text-[#526D82] cursor-default">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#526D82]" />
-                        로컬 저장됨
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      이 브라우저에 저장됨 • 로그인하면 클라우드에 영구 보관됩니다
-                    </TooltipContent>
-                  </Tooltip>
+                  <span className="sr-only">로컬 저장됨</span>
                 ) : cloudSync.status === 'syncing' ? (
-                  <span className="flex items-center gap-1 text-sky-700">
+                  <span className="hidden lg:flex items-center gap-1 text-sky-700">
                     <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse" />
                     동기화 중...
                   </span>
-                ) : cloudSync.status === 'cloud-synced' ? (
+                ) : cloudSync.status === 'cloud-synced' && cloudSync.isNearCapacity ? (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <span className="flex items-center gap-1 text-emerald-700 cursor-default">
-                        <Check className="w-3 h-3 text-emerald-600 stroke-[2.5]" />
-                        클라우드 동기화됨
-                        {cloudSync.isNearCapacity && (
-                          <AlertTriangle className="w-3 h-3 text-amber-600 ml-0.5" />
-                        )}
+                      <span className="hidden lg:flex items-center gap-1 text-amber-700 cursor-default">
+                        <AlertTriangle className="w-3 h-3 text-amber-600" />
+                        용량 주의
                       </span>
                     </TooltipTrigger>
                     <TooltipContent>
-                      {cloudSync.isNearCapacity
-                        ? `문서 용량(${Math.round(cloudSync.estimatedDocBytes / 1024)}KB)이 한도에 근접했습니다. 보관함 정리를 권장합니다.`
-                        : `클라우드에 안전하게 저장됨 (Rev #${cloudSync.baseRevision})`}
+                      {`문서 용량(${Math.round(cloudSync.estimatedDocBytes / 1024)}KB)이 한도에 근접했습니다. 보관함 정리를 권장합니다.`}
                     </TooltipContent>
                   </Tooltip>
                 ) : cloudSync.status === 'offline' ? (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <span className="flex items-center gap-1 text-amber-700 cursor-default">
+                      <span className="hidden lg:flex items-center gap-1 text-amber-700 cursor-default">
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                        오프라인 (로컬 보관 중)
+                        오프라인
                       </span>
                     </TooltipTrigger>
-                    <TooltipContent>인터넷 연결 시 자동 동기화됩니다</TooltipContent>
+                    <TooltipContent>오프라인 (로컬 보관 중) • 인터넷 연결 시 자동 동기화됩니다</TooltipContent>
                   </Tooltip>
                 ) : cloudSync.status === 'conflict' ? (
                   <button
@@ -289,9 +258,8 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
                     동기화 오류
                   </button>
                 ) : (
-                  <span className="flex items-center gap-1 text-[#526D82]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#526D82]" />
-                    로컬 저장됨
+                  <span className="sr-only">
+                    {cloudSync.status === 'cloud-synced' ? '클라우드 동기화됨' : '로컬 저장됨'}
                   </span>
                 )}
               </dd>
@@ -302,15 +270,20 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
         {/* Toolkit & Quick Actions */}
         <div className="flex items-center gap-1">
           {/* Quick Capture Trigger Button */}
-          <Button
-            variant="default"
-            size="sm"
-            onClick={onOpenQuickCapture}
-            className="h-7 px-2 text-xs text-[#27374D] font-medium rounded-[2px]"
-          >
-            <PlusCircle className="w-3.5 h-3.5 mr-1 text-[#526D82]" />
-            <span>생각</span>
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="default"
+                size="sm"
+                onClick={onOpenQuickCapture}
+                className="h-7 px-2 text-xs text-[#27374D] font-medium rounded-[2px]"
+              >
+                <PlusCircle className="w-3.5 h-3.5 mr-1 text-[#526D82]" />
+                <span>생각</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>빠른 캡처 (⌘K)</TooltipContent>
+          </Tooltip>
 
           {/* Quick Node Creation Buttons */}
           <div className="hidden sm:flex items-center gap-0.5 bg-[#DDE6ED]/40 p-0.5 rounded-[2px] border border-[#DDE6ED]">
@@ -321,6 +294,7 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
                   size="sm"
                   onClick={() => handleAddNode('memo')}
                   className="h-6 px-1.5 text-xs text-[#27374D] rounded-[2px]"
+                  aria-label="메모 블럭 추가"
                 >
                   <Lightbulb className="w-3.5 h-3.5 text-[#526D82]" />
                 </Button>
@@ -335,44 +309,14 @@ export function TopNavbar({ onOpenQuickCapture, onOpenLanding }: TopNavbarProps)
                   size="sm"
                   onClick={() => handleAddNode('code')}
                   className="h-6 px-1.5 text-xs text-[#27374D] rounded-[2px]"
+                  aria-label="코드 블럭 추가"
                 >
                   <Code2 className="w-3.5 h-3.5 text-[#526D82]" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>코드</TooltipContent>
             </Tooltip>
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleAddNode('preview')}
-                  className="h-6 px-1.5 text-xs text-[#27374D] rounded-[2px]"
-                >
-                  <Eye className="w-3.5 h-3.5 text-[#526D82]" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>프리뷰</TooltipContent>
-            </Tooltip>
           </div>
-
-          {/* Quick Capture (Cmd+K) */}
-          {onOpenQuickCapture && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={onOpenQuickCapture}
-                  className="text-[#526D82] hover:text-[#27374D]"
-                >
-                  <Search className="w-3.5 h-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>빠른 검색 / 캡처 (⌘K)</TooltipContent>
-            </Tooltip>
-          )}
 
           <Separator orientation="vertical" className="hidden sm:block h-5 mx-0.5" />
 

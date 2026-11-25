@@ -138,7 +138,6 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
         : undefined,
     });
 
-    toast.success("새 아이디어가 캔버스에 추가되었습니다.");
     onDismiss();
   };
 

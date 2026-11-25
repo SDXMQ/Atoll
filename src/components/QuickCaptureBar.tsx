@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react';
-import { Command } from 'cmdk';
+import { useState, useEffect, useRef } from 'react';
 import { useAtollStoreInstance } from '../hooks/useAtollStore';
 import {
   Sparkles,
@@ -10,7 +9,7 @@ import {
   Video,
   FileUp,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { isOversizedDataUrl } from '../storage/contentHash';
 import { getCurrentViewportCenter } from '../utils/canvasViewport';
 import { generateId } from '../utils/id';
 import { toast } from 'sonner';
@@ -22,6 +21,13 @@ interface QuickCaptureBarProps {
 }
 
 type CaptureType = 'memo' | 'image' | 'video' | 'pdf';
+
+const CAPTURE_TYPES: Array<{ type: CaptureType; label: string; icon: typeof FileText }> = [
+  { type: 'memo', label: '메모', icon: FileText },
+  { type: 'image', label: '이미지', icon: ImageIcon },
+  { type: 'video', label: '영상', icon: Video },
+  { type: 'pdf', label: 'PDF / 문서', icon: FileUp },
+];
 
 export function QuickCaptureBar({
   open: controlledOpen,
@@ -41,12 +47,18 @@ export function QuickCaptureBar({
 
   const [inputValue, setInputValue] = useState('');
   const [selectedType, setSelectedType] = useState<CaptureType>('memo');
+  const inputRef = useRef<HTMLInputElement>(null);
   const store = useAtollStoreInstance();
+
+  useEffect(() => {
+    if (open) {
+      inputRef.current?.focus();
+    }
+  }, [open]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
-        // Prevent interrupting user typing in input, textarea, or contentEditable
         const active = document.activeElement;
         const isEditing =
           active &&
@@ -60,7 +72,7 @@ export function QuickCaptureBar({
 
         e.preventDefault();
         setOpen((prev) => !prev);
-      } else if (e.key === 'Escape') {
+      } else if (e.key === 'Escape' && open) {
         setOpen(false);
       }
     };
@@ -69,25 +81,34 @@ export function QuickCaptureBar({
     return () => document.removeEventListener('keydown', down);
   }, [open, isControlled]);
 
-  const handleCapture = (forcedType?: CaptureType, forcedTitle?: string) => {
-    const rawInput = (forcedTitle || inputValue).trim();
+  const handleCapture = () => {
+    const rawInput = inputValue.trim();
     if (!rawInput) return;
 
-    let typeToUse = forcedType || selectedType;
+    let typeToUse: CaptureType = selectedType;
     let finalTitle = rawInput;
     let mediaUrl: string | undefined = undefined;
 
-    const isUrl = /^https?:\/\//i.test(rawInput) || rawInput.startsWith('data:') || rawInput.startsWith('blob:');
+    const isUrl =
+      /^https?:\/\//i.test(rawInput) ||
+      rawInput.startsWith('data:') ||
+      rawInput.startsWith('blob:');
 
     if (typeToUse !== 'memo') {
       if (isUrl) {
+        if (isOversizedDataUrl(rawInput)) {
+          toast.error(
+            '50KB 이상의 인라인 데이터 URL은 클라우드 저장 한도를 초과할 수 있습니다. 외부 URL을 입력해 주세요.'
+          );
+          return;
+        }
         mediaUrl = rawInput;
         finalTitle =
           typeToUse === 'image'
             ? '이미지 레퍼런스'
             : typeToUse === 'video'
-            ? '영상 레퍼런스'
-            : '문서 레퍼런스';
+              ? '영상 레퍼런스'
+              : '문서 레퍼런스';
       } else {
         // Fall back gracefully to memo block to avoid creating empty media card without URL
         typeToUse = 'memo';
@@ -98,7 +119,7 @@ export function QuickCaptureBar({
 
     store.addNode({
       id: generateId('block'),
-      type: typeToUse as any,
+      type: typeToUse,
       x,
       y,
       width: typeToUse === 'memo' ? 260 : 300,
@@ -115,146 +136,105 @@ export function QuickCaptureBar({
     });
 
     setInputValue('');
-    toast.success(`'${finalTitle}' 블럭이 추가되었습니다!`);
     setOpen(false);
   };
 
+  if (!open) return null;
+
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-[300] flex items-start justify-center pt-16 sm:pt-24 px-4 bg-[#27374D]/35 backdrop-blur-xs">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: -16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: -16 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-            className="w-full max-w-xl"
-          >
-            <Command
-              className="flex flex-col overflow-hidden bg-white border border-[#DDE6ED] rounded-2xl shadow-2xl"
+    <div
+      onClick={() => setOpen(false)}
+      className="fixed inset-0 z-[300] flex items-start justify-center pt-16 sm:pt-24 px-4 bg-[#27374D]/35 backdrop-blur-xs"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="빠른 생각 캡처"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-xl animate-in fade-in zoom-in-95 duration-150"
+      >
+        <div className="flex flex-col overflow-hidden bg-white border border-[#DDE6ED] rounded-[6px] shadow-2xl">
+          {/* Type Switcher Chips */}
+          <div className="flex items-center gap-1.5 px-4 pt-3 pb-2 border-b border-[#DDE6ED] bg-[#F8FAFC] overflow-x-auto flex-nowrap whitespace-nowrap scrollbar-hide">
+            <span className="text-[10px] text-[#526D82] font-mono mr-1 shrink-0">TYPE:</span>
+            {CAPTURE_TYPES.map(({ type, label, icon: Icon }) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setSelectedType(type)}
+                className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] text-xs font-medium transition-all ${
+                  selectedType === type
+                    ? 'bg-[#27374D] text-white shadow-xs'
+                    : 'text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60'
+                }`}
+              >
+                <Icon className="w-3 h-3" />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* Capture Input */}
+          <div className="flex items-center px-4">
+            <label htmlFor="quick-capture-input" className="sr-only">
+              빠른 생각 캡처 입력
+            </label>
+            <Sparkles className="w-4 h-4 text-[#526D82] mr-2 shrink-0" />
+            <input
+              ref={inputRef}
+              id="quick-capture-input"
+              name="quickCapture"
+              type="text"
+              autoFocus
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
+                if (!e.nativeEvent.isComposing && e.key === 'Enter') {
                   e.preventDefault();
                   handleCapture();
                 }
               }}
+              placeholder={
+                selectedType === 'memo'
+                  ? '방금 무슨 생각 났어?'
+                  : `${CAPTURE_TYPES.find((t) => t.type === selectedType)?.label} URL 입력...`
+              }
+              className="flex-1 h-12 bg-transparent outline-none text-[#27374D] placeholder:text-[#526D82]/70 text-sm font-medium focus-visible:ring-2 focus-visible:ring-[#27374D] rounded-[2px]"
+            />
+            {inputValue ? (
+              <button
+                type="button"
+                onClick={handleCapture}
+                className="flex items-center gap-1 px-2.5 py-1 text-xs bg-[#27374D] text-white font-semibold rounded-[4px] hover:bg-[#526D82] transition-colors mr-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
+              >
+                <span>추가</span>
+                <CornerDownLeft className="w-3 h-3" />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="p-1 rounded-[4px] hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
+              title="닫기 (ESC)"
+              aria-label="빠른 캡처 닫기"
             >
-              {/* Type Switcher Chips */}
-              <div className="flex items-center gap-1.5 px-4 pt-3 pb-1 border-b border-[#DDE6ED] bg-[#F8FAFC] overflow-x-auto flex-nowrap whitespace-nowrap scrollbar-hide">
-                <span className="text-[10px] text-[#526D82] font-mono mr-1 shrink-0">TYPE:</span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedType('memo')}
-                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
-                    selectedType === 'memo'
-                      ? 'bg-[#27374D] text-white shadow-xs'
-                      : 'text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60'
-                  }`}
-                >
-                  <FileText className="w-3 h-3" />
-                  메모
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedType('image')}
-                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
-                    selectedType === 'image'
-                      ? 'bg-[#27374D] text-white shadow-xs'
-                      : 'text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60'
-                  }`}
-                >
-                  <ImageIcon className="w-3 h-3" />
-                  이미지
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedType('video')}
-                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
-                    selectedType === 'video'
-                      ? 'bg-[#27374D] text-white shadow-xs'
-                      : 'text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60'
-                  }`}
-                >
-                  <Video className="w-3 h-3" />
-                  영상
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedType('pdf')}
-                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
-                    selectedType === 'pdf'
-                      ? 'bg-[#27374D] text-white shadow-xs'
-                      : 'text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/60'
-                  }`}
-                >
-                  <FileUp className="w-3 h-3" />
-                  PDF / 문서
-                </button>
-              </div>
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
-              {/* Search / Capture Input */}
-              <div className="flex items-center px-4 border-b border-[#DDE6ED]">
-                <label htmlFor="quick-capture-input" className="sr-only">
-                  빠른 생각 캡처 입력
-                </label>
-                <Sparkles className="w-4 h-4 text-[#526D82] mr-2 shrink-0" />
-                <Command.Input
-                  id="quick-capture-input"
-                  name="quickCapture"
-                  autoFocus
-                  value={inputValue}
-                  onValueChange={setInputValue}
-                  placeholder="방금 무슨 생각 났어?"
-                  className="flex-1 h-12 bg-transparent outline-none text-[#27374D] placeholder:text-[#526D82]/70 text-sm font-medium focus-visible:ring-2 focus-visible:ring-[#27374D] rounded-[2px]"
-                />
-                {inputValue ? (
-                  <button
-                    onClick={() => handleCapture()}
-                    className="flex items-center gap-1 px-2.5 py-1 text-xs bg-[#27374D] text-white font-semibold rounded-lg hover:bg-[#526D82] transition-colors mr-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
-                  >
-                    <span>추가</span>
-                    <CornerDownLeft className="w-3 h-3" />
-                  </button>
-                ) : null}
-                <button
-                  onClick={() => setOpen(false)}
-                  className="p-1 rounded-lg hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
-                  title="닫기 (ESC)"
-                  aria-label="빠른 캡처 닫기"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Preset Action Suggestions */}
-              <Command.List className="p-2 space-y-0.5 max-h-40 overflow-y-auto">
-                <Command.Item
-                  onSelect={() => handleCapture('memo', '철학적 잡생각: 시간과 선택의 문제')}
-                  className="flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg text-[#526D82] hover:bg-[#DDE6ED]/60 hover:text-[#27374D] cursor-pointer"
-                >
-                  <div className="flex items-center gap-2">
-                    <FileText className="w-3.5 h-3.5 text-[#27374D]" />
-                    <span>철학적 잡생각: 시간과 선택의 문제</span>
-                  </div>
-                  <Kbd className="hidden sm:inline-block">Enter</Kbd>
-                </Command.Item>
-              </Command.List>
-
-              {/* Bottom Hotkey Help Bar */}
-              <div className="hidden sm:flex px-4 py-2 text-[11px] text-[#526D82] items-center justify-between bg-[#F8FAFC] border-t border-[#DDE6ED]">
-                <span className="flex items-center gap-1.5">
-                  <Kbd>Enter</Kbd>
-                  <span>캔버스에 즉시 저장</span>
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <Kbd>ESC</Kbd>
-                  <span>닫기</span>
-                </span>
-              </div>
-            </Command>
-          </motion.div>
+          {/* Bottom Hotkey Help Bar */}
+          <div className="hidden sm:flex px-4 py-2 text-[11px] text-[#526D82] items-center justify-between bg-[#F8FAFC] border-t border-[#DDE6ED]">
+            <span className="flex items-center gap-1.5">
+              <Kbd>Enter</Kbd>
+              <span>캔버스에 즉시 저장</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Kbd>ESC</Kbd>
+              <span>닫기</span>
+            </span>
+          </div>
         </div>
-      )}
-    </AnimatePresence>
+      </div>
+    </div>
   );
 }

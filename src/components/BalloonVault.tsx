@@ -8,7 +8,6 @@ import {
   Trash2,
   FileText,
   Code2,
-  Eye,
   Inbox,
   Image as ImageIcon,
   Video,
@@ -56,7 +55,6 @@ export function BalloonVault() {
     const { x, y } = getCurrentViewportCenter(20);
 
     storeInstance.restoreFromVault(node.id, { x, y });
-    toast.success(`'${node.title || '블럭'}'이 캔버스로 복원되었습니다!`);
   };
 
   const handlePermanentlyDelete = (nodeId: string) => {
@@ -74,8 +72,6 @@ export function BalloonVault() {
         return <FileUp className="w-3.5 h-3.5 text-[#526D82]" />;
       case 'code':
         return <Code2 className="w-3.5 h-3.5 text-[#526D82]" />;
-      case 'preview':
-        return <Eye className="w-3.5 h-3.5 text-[#9DB2BF]" />;
       default:
         return <FileText className="w-3.5 h-3.5 text-[#27374D]" />;
     }
@@ -94,7 +90,7 @@ export function BalloonVault() {
           </div>
           <span className="text-xs font-medium">보관함</span>
           {vaultList.length > 0 && (
-            <Badge variant="lime" className="h-4 px-1 font-mono text-[9px] rounded-[2px]">
+            <Badge variant="default" className="h-4 px-1 font-mono text-[9px] rounded-[2px]">
               {vaultList.length}
             </Badge>
           )}

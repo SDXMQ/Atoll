@@ -12,8 +12,6 @@ export const buttonVariants = cva(
           'bg-white hover:bg-[#DDE6ED]/70 text-[#27374D] border border-[#DDE6ED] shadow-xs hover:border-[#9DB2BF]/60',
         primary:
           'bg-[#27374D] hover:bg-[#526D82] text-white font-medium shadow-sm hover:shadow',
-        lime:
-          'bg-[#27374D] hover:bg-[#526D82] text-white font-medium shadow-sm',
         secondary:
           'bg-[#DDE6ED]/80 hover:bg-[#DDE6ED] text-[#27374D] border border-transparent',
         outline:

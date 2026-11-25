@@ -4,14 +4,12 @@ import { Drawer } from 'vaul';
 import {
   FileText,
   Code2,
-  Eye,
   Archive,
   MoreHorizontal,
   Play,
   Copy,
   Trash2,
   Check,
-  Edit3,
   Loader2,
   Image as ImageIcon,
   Video,
@@ -168,7 +166,6 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       x: (nodeData.x || 0) + 36,
       y: (nodeData.y || 0) + 36,
     });
-    toast.success('스냅이 분리되었습니다.');
   };
 
   useEffect(() => {
@@ -206,6 +203,43 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     };
   }, []);
 
+  const syncAcrossSymbolicLinks = (updater: (node: AtollNode) => AtollNode) => {
+    const rootTargetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
+
+    storeInstance.batch(() => {
+      storeInstance.addNode(
+        updater({
+          ...nodeData,
+          id,
+          subcanvasId: nodeData.subcanvasId ?? null,
+        })
+      );
+
+      if (nodeData.isSymbolicLink && nodeData.symbolicTargetId) {
+        const target = store.nodes[nodeData.symbolicTargetId];
+        if (target) {
+          storeInstance.addNode(
+            updater({
+              ...target,
+              subcanvasId: target.subcanvasId ?? null,
+            })
+          );
+        }
+      }
+
+      for (const other of Object.values(store.nodes)) {
+        if (other.id !== id && other.isSymbolicLink && other.symbolicTargetId === rootTargetId) {
+          storeInstance.addNode(
+            updater({
+              ...other,
+              subcanvasId: other.subcanvasId ?? null,
+            })
+          );
+        }
+      }
+    });
+  };
+
   const saveTitle = (overrideTitle?: string) => {
     setIsEditingTitle(false);
     const targetTitle = overrideTitle !== undefined ? overrideTitle : title;
@@ -213,35 +247,10 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       const newTitle = targetTitle.trim() || '제목 없는 블럭';
       const rootTargetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
 
-      storeInstance.addNode({
-        ...nodeData,
-        id,
-        subcanvasId: nodeData.subcanvasId ?? null,
+      syncAcrossSymbolicLinks((node) => ({
+        ...node,
         title: newTitle,
-      });
-
-      // Synchronize symbolic links if this is target or link
-      if (nodeData.isSymbolicLink && nodeData.symbolicTargetId) {
-        const target = store.nodes[nodeData.symbolicTargetId];
-        if (target) {
-          storeInstance.addNode({
-            ...target,
-            subcanvasId: target.subcanvasId ?? null,
-            title: newTitle,
-          });
-        }
-      }
-
-      // Synchronize all other symbolic links referencing rootTargetId
-      for (const other of Object.values(store.nodes)) {
-        if (other.id !== id && other.isSymbolicLink && other.symbolicTargetId === rootTargetId) {
-          storeInstance.addNode({
-            ...other,
-            subcanvasId: other.subcanvasId ?? null,
-            title: newTitle,
-          });
-        }
-      }
+      }));
 
       // If this block is linked to a subcanvas, keep subcanvas title synchronized
       const candidateSubIds = [
@@ -263,8 +272,6 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           break;
         }
       }
-
-      toast.success('제목이 수정되었습니다.');
     }
   };
 
@@ -309,7 +316,6 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       e.preventDefault();
       saveContent(content);
       setIsEditingContent(false);
-      toast.success('메모가 저장되었습니다.');
       return;
     }
 
@@ -386,35 +392,10 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
   const saveContent = (newContent: string) => {
     setContent(newContent);
-    const rootTargetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
-
-    storeInstance.addNode({
-      ...nodeData,
-      id,
-      subcanvasId: nodeData.subcanvasId ?? null,
+    syncAcrossSymbolicLinks((node) => ({
+      ...node,
       content: newContent,
-    });
-
-    if (nodeData.isSymbolicLink && nodeData.symbolicTargetId) {
-      const target = store.nodes[nodeData.symbolicTargetId];
-      if (target) {
-        storeInstance.addNode({
-          ...target,
-          subcanvasId: target.subcanvasId ?? null,
-          content: newContent,
-        });
-      }
-    }
-
-    for (const other of Object.values(store.nodes)) {
-      if (other.id !== id && other.isSymbolicLink && other.symbolicTargetId === rootTargetId) {
-        storeInstance.addNode({
-          ...other,
-          subcanvasId: other.subcanvasId ?? null,
-          content: newContent,
-        });
-      }
-    }
+    }));
   };
 
   const saveMediaUrl = () => {
@@ -427,49 +408,14 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     }
 
     setIsEditingMedia(false);
-    const rootTargetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
-
-    storeInstance.addNode({
-      ...nodeData,
-      id,
-      subcanvasId: nodeData.subcanvasId ?? null,
+    syncAcrossSymbolicLinks((node) => ({
+      ...node,
       content: mediaUrl,
       metadata: {
-        ...nodeData.metadata,
+        ...node.metadata,
         mediaUrl,
       },
-    });
-
-    if (nodeData.isSymbolicLink && nodeData.symbolicTargetId) {
-      const target = store.nodes[nodeData.symbolicTargetId];
-      if (target) {
-        storeInstance.addNode({
-          ...target,
-          subcanvasId: target.subcanvasId ?? null,
-          content: mediaUrl,
-          metadata: {
-            ...target.metadata,
-            mediaUrl,
-          },
-        });
-      }
-    }
-
-    for (const other of Object.values(store.nodes)) {
-      if (other.id !== id && other.isSymbolicLink && other.symbolicTargetId === rootTargetId) {
-        storeInstance.addNode({
-          ...other,
-          subcanvasId: other.subcanvasId ?? null,
-          content: mediaUrl,
-          metadata: {
-            ...other.metadata,
-            mediaUrl,
-          },
-        });
-      }
-    }
-
-    toast.success('미디어 링크가 업데이트되었습니다.');
+    }));
   };
 
   // Unified 4-Way Directional Docked Creation (Click = Snap Block, Drag = Wire)
@@ -527,8 +473,6 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       content: '',
       subcanvasId: nodeData.subcanvasId,
     });
-
-    toast.success(`'${direction}' 방향으로 합체 블럭이 생성되었습니다!`);
   };
 
   const handleAnchorClick = (direction: PortPosition, e: React.MouseEvent) => {
@@ -560,8 +504,6 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       isSymbolicLink: true,
       symbolicTargetId: targetId,
     });
-
-    toast.success('심볼릭 링크 블럭이 생성되었습니다. (내용이 원본과 실시간 동기화됩니다)');
   };
 
   // Cross-page Symbolic Link distribution (다중 소속성 보장)
@@ -637,7 +579,6 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
     if (linkedSubId && subcanvases[linkedSubId]) {
       storeInstance.enterSubcanvas(linkedSubId);
-      toast.success(`'${subcanvases[linkedSubId].title}' 하위 페이지로 이동했습니다.`);
     } else {
       const subTitle = effectiveTitle || nodeData.title || '하위 페이지';
       const createdId = storeInstance.createSubcanvas(
@@ -668,7 +609,6 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       }
 
       storeInstance.enterSubcanvas(createdId);
-      toast.success(`'${subTitle}' 공간으로 진입했습니다.`);
     }
   };
 
@@ -680,9 +620,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     try {
       const res = await runCodeSandbox(content, { timeoutMs: 3000 });
       setRunResult(res);
-      if (res.success) {
-        toast.success(`실행 완료 (${res.executionTimeMs}ms)`);
-      } else {
+      if (!res.success) {
         toast.error(`실행 오류: ${res.error}`);
       }
     } catch (err: any) {
@@ -754,7 +692,6 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       isSymbolicLink: false,
       symbolicTargetId: undefined,
     });
-    toast.success('블럭이 복제되었습니다.');
   };
 
   const handleChangeType = (newType: AtollNode['type']) => {
@@ -763,7 +700,6 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       id,
       type: newType,
     });
-    toast.info(`블럭 형식이 '${newType}'(으)로 변경되었습니다.`);
   };
 
   const getNodeIcon = () => {
@@ -776,8 +712,6 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         return <FileUp className="w-3.5 h-3.5 text-[#526D82]" />;
       case 'code':
         return <Code2 className="w-3.5 h-3.5 text-[#526D82]" />;
-      case 'preview':
-        return <Eye className="w-3.5 h-3.5 text-[#526D82]" />;
       default:
         return <FileText className="w-3.5 h-3.5 text-[#27374D]" />;
     }
@@ -799,6 +733,95 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     }
     return null;
   };
+
+  const isPlainMemo =
+    (!nodeData.type || nodeData.type === 'memo') &&
+    !nodeData.isSymbolicLink &&
+    !isDocked;
+
+  const currentType = nodeData.type || 'memo';
+
+  const nodeOptionsMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          className={`p-1 rounded-[2px] hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] ${
+            isPlainMemo
+              ? selected
+                ? 'opacity-100'
+                : 'opacity-0 group-hover:opacity-100'
+              : ''
+          }`}
+          title="옵션 더보기"
+          aria-label="블럭 옵션 더보기"
+        >
+          <MoreHorizontal className="w-3.5 h-3.5" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuLabel>블럭 관리</DropdownMenuLabel>
+        <DropdownMenuItem onClick={handleEnterSubpage}>
+          <FolderOpen className="w-3.5 h-3.5 mr-1 text-[#27374D]" />
+          하위 페이지 열기
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={handleCreateSymbolicLink}>
+          <LinkIcon className="w-3.5 h-3.5 mr-1 text-[#27374D]" />
+          심볼릭 링크 복사
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={handleSendSymbolicLinkToPage}>
+          <Share2 className="w-3.5 h-3.5 mr-1 text-[#526D82]" />
+          다른 페이지로 링크 공유
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={handleDuplicate}>
+          <Copy className="w-3.5 h-3.5 mr-1" />
+          독립 복제
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={handleStash}>
+          <Archive className="w-3.5 h-3.5 mr-1 text-[#526D82]" />
+          창고에 보관
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={handleDisconnectAll}>
+          <Unlink className="w-3.5 h-3.5 mr-1 text-amber-600" />
+          연결선 모두 끊기
+        </DropdownMenuItem>
+
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>규격 변경</DropdownMenuLabel>
+        <div className="grid grid-cols-5 gap-1 px-1.5 py-1">
+          {[
+            { type: 'memo' as const, label: '텍스트 메모', Icon: FileText },
+            { type: 'image' as const, label: '이미지 블럭', Icon: ImageIcon },
+            { type: 'video' as const, label: '영상 블럭', Icon: Video },
+            { type: 'pdf' as const, label: 'PDF 문서 블럭', Icon: FileUp },
+            { type: 'code' as const, label: 'JS 코드 샌드박스', Icon: Code2 },
+          ].map(({ type, label, Icon }) => (
+            <DropdownMenuItem
+              key={type}
+              onClick={() => handleChangeType(type)}
+              title={label}
+              aria-label={label}
+              className={`justify-center p-1.5 h-7 rounded-[3px] ${
+                currentType === type
+                  ? 'bg-[#27374D] text-white focus:bg-[#27374D] focus:text-white'
+                  : 'text-[#526D82]'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+            </DropdownMenuItem>
+          ))}
+        </div>
+
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={handleDelete}
+          className="text-rose-600 focus:bg-rose-50 focus:text-rose-700"
+        >
+          <Trash2 className="w-3.5 h-3.5 mr-1" />
+          블럭 삭제
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
   return (
     <div
@@ -900,122 +923,45 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         } hover:scale-125 transition-all duration-200 ease-out cursor-pointer z-30`}
       />
 
-      {/* Header Bar */}
-      <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-[#DDE6ED]">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {getNodeIcon()}
-          <span className="text-[10px] font-mono font-medium uppercase text-[#526D82]">
-            {nodeData.type || 'memo'}
-          </span>
+      {/* Header Bar (hidden on plain standalone memo for minimalist card density) */}
+      {isPlainMemo ? (
+        <div className="absolute top-2 right-2 z-10">{nodeOptionsMenu}</div>
+      ) : (
+        <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-[#DDE6ED]">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {getNodeIcon()}
+            <span className="text-[10px] font-mono font-medium uppercase text-[#526D82]">
+              {nodeData.type || 'memo'}
+            </span>
 
-          {/* Symbolic Link Badge */}
-          {nodeData.isSymbolicLink && (
-            <Badge variant="cyan" className="text-[9px] px-1 py-0 gap-0.5">
-              <LinkIcon className="w-2.5 h-2.5" />
-              <span>심볼릭 링크</span>
-            </Badge>
-          )}
+            {/* Symbolic Link Badge */}
+            {nodeData.isSymbolicLink && (
+              <Badge variant="cyan" className="text-[9px] px-1 py-0 gap-0.5">
+                <LinkIcon className="w-2.5 h-2.5" />
+                <span>심볼릭 링크</span>
+              </Badge>
+            )}
 
-          {/* Snap Docked Disconnect Button */}
-          {isDocked && (
-            <button
-              onClick={handleSeparateSnap}
-              title="클릭하여 스냅 분리 (또는 Alt/Shift + 드래그하여 분리)"
-              className="flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded-[2px] bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 hover:border-rose-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
-            >
-              <Unlink className="w-2.5 h-2.5" />
-              <span>스냅 해제</span>
-            </button>
-          )}
-        </div>
-
-        {/* Header Actions: Dropdown Menu */}
-        <div className="flex items-center gap-1">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            {/* Snap Docked Disconnect Button */}
+            {isDocked && (
               <button
-                className="p-1 rounded-[2px] hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
-                title="옵션 더보기"
-                aria-label="블럭 옵션 더보기"
+                onClick={handleSeparateSnap}
+                title="클릭하여 스냅 분리 (또는 Alt/Shift + 드래그하여 분리)"
+                className="flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded-[2px] bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 hover:border-rose-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
               >
-                <MoreHorizontal className="w-3.5 h-3.5" />
+                <Unlink className="w-2.5 h-2.5" />
+                <span>스냅 해제</span>
               </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuLabel>블럭 관리</DropdownMenuLabel>
-              <DropdownMenuItem onClick={handleEnterSubpage}>
-                <FolderOpen className="w-3.5 h-3.5 mr-1 text-[#27374D]" />
-                하위 페이지 열기
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setIsEditingTitle(true)}>
-                <Edit3 className="w-3.5 h-3.5 mr-1" />
-                제목 수정
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleCreateSymbolicLink}>
-                <LinkIcon className="w-3.5 h-3.5 mr-1 text-[#27374D]" />
-                심볼릭 링크 복사
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleSendSymbolicLinkToPage}>
-                <Share2 className="w-3.5 h-3.5 mr-1 text-[#526D82]" />
-                다른 페이지로 링크 공유
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleDuplicate}>
-                <Copy className="w-3.5 h-3.5 mr-1" />
-                독립 복제
-              </DropdownMenuItem>
-              {isDocked && (
-                <DropdownMenuItem onClick={handleSeparateSnap}>
-                  <Unlink className="w-3.5 h-3.5 mr-1 text-rose-500" />
-                  스냅 분리 (밀어내기)
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={handleStash}>
-                <Archive className="w-3.5 h-3.5 mr-1 text-[#526D82]" />
-                창고에 보관
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleDisconnectAll}>
-                <Unlink className="w-3.5 h-3.5 mr-1 text-amber-600" />
-                연결선 모두 끊기
-              </DropdownMenuItem>
+            )}
+          </div>
 
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel>규격 변경</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => handleChangeType('memo')}>
-                <FileText className="w-3.5 h-3.5 mr-1" />
-                텍스트 메모
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleChangeType('image')}>
-                <ImageIcon className="w-3.5 h-3.5 mr-1" />
-                이미지 블럭
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleChangeType('video')}>
-                <Video className="w-3.5 h-3.5 mr-1" />
-                영상 블럭
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleChangeType('pdf')}>
-                <FileUp className="w-3.5 h-3.5 mr-1" />
-                PDF 문서 블럭
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleChangeType('code')}>
-                <Code2 className="w-3.5 h-3.5 mr-1" />
-                JS 코드 샌드박스
-              </DropdownMenuItem>
-
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={handleDelete}
-                className="text-rose-600 focus:bg-rose-50 focus:text-rose-700"
-              >
-                <Trash2 className="w-3.5 h-3.5 mr-1" />
-                블럭 삭제
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {/* Header Actions: Dropdown Menu */}
+          <div className="flex items-center gap-1">{nodeOptionsMenu}</div>
         </div>
-      </div>
+      )}
 
       {/* Editable Title */}
-      <div className="mb-2">
+      <div className={`mb-2 ${isPlainMemo ? 'pr-5' : ''}`}>
         {isEditingTitle ? (
           <div className="flex items-center gap-1">
             <label htmlFor={`node-title-${id}`} className="sr-only">
@@ -1285,7 +1231,6 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                   e.preventDefault();
                   saveContent(content);
                   setIsEditingContent(false);
-                  toast.success('메모가 저장되었습니다.');
                 }}
                 className="absolute bottom-2 right-2 w-5 h-5 rounded-full bg-[#27374D] hover:bg-[#526D82] text-white flex items-center justify-center shadow-2xs transition-transform active:scale-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
                 title="저장 완료 (Ctrl+Enter)"
@@ -1341,7 +1286,6 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                         onClick={() => {
                           saveContent(content);
                           setIsEditingContent(false);
-                          toast.success('메모가 저장되었습니다.');
                         }}
                         className="w-8 h-8 rounded-full bg-[#27374D] hover:bg-[#526D82] text-white flex items-center justify-center shadow-sm active:scale-90 transition-transform shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
                         title="작성 완료"

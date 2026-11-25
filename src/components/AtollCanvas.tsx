@@ -23,7 +23,6 @@ import { PortPosition } from '../state/types';
 import { setGlobalFlowInstance } from '../utils/canvasViewport';
 import { generateId } from '../utils/id';
 import { Map as MapIcon, X } from 'lucide-react';
-import { toast } from 'sonner';
 
 const nodeTypes = {
   default: CustomNode,
@@ -81,18 +80,14 @@ export function AtollCanvas() {
   })());
   const prevSubcanvasId = useRef<string | null>(null);
 
-  // Click timing tracking for double-click disconnect drag vs single-click cluster drag
-  const clickHistory = useRef<{ id: string; count: number; time: number }>({ id: '', count: 0, time: 0 });
+  // Cluster drag vs Alt/Shift modifier snap disconnect drag tracking
   const isClusterDrag = useRef(true);
   const dragStartPos = useRef<{ x: number; y: number } | null>(null);
   const clusterNodes = useRef<Map<string, { x: number; y: number }>>(new Map());
   const initialDockedPartners = useRef<Set<string>>(new Set());
-  const lastDragEndTime = useRef<number>(0);
 
-  // Visual Magnet Snap Ghost Preview state
-  const [isMiniMapOpen, setIsMiniMapOpen] = useState(
-    typeof window !== 'undefined' && window.innerWidth > 640
-  );
+  // MiniMap collapsed by default for minimalist canvas
+  const [isMiniMapOpen, setIsMiniMapOpen] = useState(false);
 
   const [snapPreview, setSnapPreview] = useState<{
     x: number;
@@ -177,18 +172,7 @@ export function AtollCanvas() {
     };
   }, [store, setNodes, setEdges]);
 
-  // Click handler to accurately register click count for double-click drag
-  const onNodeClick = useCallback((_: any, node: Node) => {
-    const now = Date.now();
-    if (clickHistory.current.id === node.id && now - clickHistory.current.time < 400) {
-      clickHistory.current.count += 1;
-    } else {
-      clickHistory.current = { id: node.id, count: 1, time: now };
-    }
-    clickHistory.current.time = now;
-  }, []);
-
-  // Track single-click cluster drag vs Alt/Shift modifier snap disconnect drag on start
+  // Track cluster drag vs Alt/Shift modifier snap disconnect drag on start
   const onNodeDragStart = useCallback(
     (event: any, draggedNode: Node) => {
       // Trigger single-node snap separation when Alt or Shift key is held during drag
@@ -302,7 +286,7 @@ export function AtollCanvas() {
           continue;
         }
 
-        // 더블클릭 분리 드래그(!isClusterDrag)일 때는, 원래 붙어있던 파트너와의 재스냅을 억제하여 시원하게 떼어냄!
+        // Alt/Shift 분리 드래그(!isClusterDrag)일 때는, 원래 붙어있던 파트너와의 재스냅을 억제하여 시원하게 떼어냄!
         if (!isClusterDrag.current && initialDockedPartners.current.has(otherNode.id)) {
           continue;
         }
@@ -430,18 +414,11 @@ export function AtollCanvas() {
       if (typeof window !== 'undefined' && hasMoved) {
         (window as any).__atoll_last_drag_time = Date.now();
       }
-      lastDragEndTime.current = Date.now();
-
-      // 스냅 분리 드래그 성공 알림
-      if (!isClusterDrag.current && initialDockedPartners.current.size > 0 && (Math.abs(finalDx) > 8 || Math.abs(finalDy) > 8)) {
-        toast.success('스냅 블럭이 단독으로 분리되었습니다.');
-      }
       initialDockedPartners.current.clear();
 
       dragStartPos.current = null;
       clusterNodes.current.clear();
       isClusterDrag.current = true;
-      clickHistory.current = { id: '', count: 0, time: 0 };
     },
     [snapPreview, store.nodes, store.edges, storeInstance]
   );
@@ -464,34 +441,18 @@ export function AtollCanvas() {
   // Handle keyboard Delete / Backspace node & edge removal with store sync
   const onDelete = useCallback(
     ({ nodes: deletedNodes, edges: deletedEdges }: { nodes?: Node[]; edges?: Edge[] }) => {
-      if (deletedNodes) {
-        for (const n of deletedNodes) {
-          storeInstance.removeNode(n.id);
+      storeInstance.batch(() => {
+        if (deletedNodes) {
+          for (const n of deletedNodes) {
+            storeInstance.removeNode(n.id);
+          }
         }
-      }
-      if (deletedEdges) {
-        for (const e of deletedEdges) {
-          storeInstance.removeEdge(e.id);
+        if (deletedEdges) {
+          for (const e of deletedEdges) {
+            storeInstance.removeEdge(e.id);
+          }
         }
-      }
-    },
-    [storeInstance]
-  );
-
-  const onNodesDelete = useCallback(
-    (deletedNodes: Node[]) => {
-      for (const n of deletedNodes) {
-        storeInstance.removeNode(n.id);
-      }
-    },
-    [storeInstance]
-  );
-
-  const onEdgesDelete = useCallback(
-    (deletedEdges: Edge[]) => {
-      for (const e of deletedEdges) {
-        storeInstance.removeEdge(e.id);
-      }
+      });
     },
     [storeInstance]
   );
@@ -505,14 +466,11 @@ export function AtollCanvas() {
         nodeDragThreshold={4}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onNodeClick={onNodeClick}
         onNodeDragStart={onNodeDragStart}
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         onConnect={onConnect}
         onDelete={onDelete}
-        onNodesDelete={onNodesDelete}
-        onEdgesDelete={onEdgesDelete}
         deleteKeyCode={['Backspace', 'Delete']}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}

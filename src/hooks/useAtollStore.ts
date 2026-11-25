@@ -6,15 +6,14 @@ import { defaultLocalStorageAdapter } from '../storage/localStorageAdapter';
 import {
   CloudSyncStateSnapshot,
   ConflictResolveStrategy,
-  SaveStatus,
   defaultStorageManager,
 } from '../storage/storageManager';
 import { defaultFirestoreWorkspaceAdapter } from '../storage/firestoreAdapter';
+import { isNonEmptyAtollState } from '../storage/contentHash';
 import { downloadStateBackupJson } from '../storage/portalMerger';
 import { isFirebaseConfigured } from '../firebase/config';
 import {
   AuthStateSnapshot,
-  AuthUserInfo,
   getCachedIdToken,
   refreshIdTokenIfNeeded,
   signInWithGoogle,
@@ -24,7 +23,8 @@ import {
 
 // Attempt synchronous hydration from browser cache on module load (0ms L1 restore)
 const initialPayload = defaultLocalStorageAdapter.loadStateSync();
-export const hasPersistedData = initialPayload !== null;
+export const hasPersistedData =
+  initialPayload !== null && isNonEmptyAtollState(initialPayload.state);
 
 // Global singleton instance for the app
 export const globalStore = new AtollStore(initialPayload?.state);
@@ -196,20 +196,6 @@ export function useAtollStoreInstance(): AtollStore {
 }
 
 /**
- * Hook to observe the legacy auto-save persistence status (idle, saving, saved, error).
- */
-export function useStorageStatus(): SaveStatus {
-  return useSyncExternalStore(
-    (onStoreChange) => {
-      return defaultStorageManager.subscribeStatus(() => {
-        onStoreChange();
-      });
-    },
-    () => defaultStorageManager.getStatus()
-  );
-}
-
-/**
  * Hook to observe full L1/L2 cloud synchronization state (status, revision, capacity, conflict).
  */
 export function useCloudSyncState(): CloudSyncStateSnapshot {
@@ -233,10 +219,6 @@ export function useAuthState(): AuthStateSnapshot {
     },
     () => cachedAuthSnapshot
   );
-}
-
-export function useAuthUser(): AuthUserInfo | null {
-  return useAuthState().user;
 }
 
 export function usePendingSignOutModal(): PendingSignOutPromptState {

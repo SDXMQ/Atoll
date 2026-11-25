@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BaseEdge, EdgeLabelRenderer, EdgeProps, getBezierPath } from '@xyflow/react';
 import { X } from 'lucide-react';
 import { useAtollStoreInstance } from '../hooks/useAtollStore';
@@ -16,6 +17,7 @@ export function RemovableEdge({
   selected,
 }: EdgeProps) {
   const storeInstance = useAtollStoreInstance();
+  const [isHovered, setIsHovered] = useState(false);
   const [edgePath, labelX, labelY] = getBezierPath({
     sourceX,
     sourceY,
@@ -25,6 +27,8 @@ export function RemovableEdge({
     targetPosition,
     curvature: 0.25,
   });
+
+  const showButton = Boolean(selected || isHovered);
 
   return (
     <>
@@ -37,14 +41,27 @@ export function RemovableEdge({
           strokeWidth: selected ? 2.5 : style.strokeWidth || 2,
         }}
       />
+      <path
+        d={edgePath}
+        fill="none"
+        stroke="transparent"
+        strokeWidth={20}
+        className="react-flow__edge-interaction"
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+      />
       <EdgeLabelRenderer>
         <div
           style={{
             position: 'absolute',
             transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
-            pointerEvents: 'all',
+            pointerEvents: showButton ? 'all' : 'none',
           }}
-          className="nodrag nopan"
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
+          className={`nodrag nopan transition-opacity duration-150 ${
+            showButton ? 'opacity-100' : 'opacity-0'
+          }`}
         >
           <button
             type="button"
