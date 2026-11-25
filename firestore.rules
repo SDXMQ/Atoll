@@ -11,7 +11,7 @@ rules_version = '2';
 // Ownership: Enforced by {userId} path segment matching request.auth.uid
 // Fields:
 //   - schemaVersion: int (required, >= 1) - Workspace document schema version
-//   - revision: int (required, == 1 on create, == resource.data.revision + 1 on update) - Monotonic optimistic lock revision
+//   - revision: int (required, >= 1) - Client-supplied workspace write counter (Last-Write-Wins via setDoc / REST PATCH)
 //   - updatedAt: number (required, > 0) - Client JS epoch timestamp (ms) sent via SDK or REST PATCH
 //   - lastUpdatedByDeviceId: string (required, 1..128 chars) - Originating device identifier
 //   - contentHash: string (required, 1..128 chars) - Deterministic hash of workspace state
@@ -140,14 +140,10 @@ service cloud.firestore {
       allow get, list: if isOwner(userId);
 
       allow create: if isOwner(userId) &&
-                       isValidWorkspaceDocument(request.resource.data) &&
-                       request.resource.data.revision == 1;
+                       isValidWorkspaceDocument(request.resource.data);
 
       allow update: if isOwner(userId) &&
-                       isValidWorkspaceDocument(request.resource.data) &&
-                       'revision' in resource.data &&
-                       resource.data.revision is int &&
-                       request.resource.data.revision == resource.data.revision + 1;
+                       isValidWorkspaceDocument(request.resource.data);
 
       allow delete: if isOwner(userId);
     }
