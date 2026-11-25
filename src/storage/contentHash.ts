@@ -118,10 +118,9 @@ export function extractContentSlice(state: AtollState) {
 }
 
 /**
- * Computes a fast deterministic hash over pure content state (excluding viewport & currentSubcanvasId).
+ * Computes a fast dual 32-bit FNV-1a hash + UTF-8 byte length for any already-serialized string.
  */
-export function computeContentHash(state: AtollState): string {
-  const serialized = canonicalStringify(extractContentSlice(state));
+export function hashSerializedString(serialized: string): string {
   const bytes = new TextEncoder().encode(serialized);
 
   // Dual 32-bit FNV-1a hashes (forward + salted stride) for 64-bit collision resistance
@@ -141,6 +140,13 @@ export function computeContentHash(state: AtollState): string {
   const hex1 = h1.toString(16).padStart(8, '0');
   const hex2 = h2.toString(16).padStart(8, '0');
   return `fnv1a_${hex1}_${hex2}_${bytes.length}`;
+}
+
+/**
+ * Computes a fast deterministic hash over pure content state (excluding viewport & currentSubcanvasId).
+ */
+export function computeContentHash(state: AtollState): string {
+  return hashSerializedString(canonicalStringify(extractContentSlice(state)));
 }
 
 /**

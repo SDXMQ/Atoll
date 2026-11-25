@@ -7,14 +7,10 @@ import {
 } from '../state/types';
 import {
   MAX_SAFE_DOC_BYTES,
-  canonicalStringify,
   estimatePayloadBytes,
-  isNodeContentEqual,
   isNonEmptyAtollState,
   sanitizeForFirestore,
 } from './contentHash';
-
-export type PortalMergeMode = 'guest-import' | 'conflict-diff';
 
 export type PortalMergeResult =
   | {
@@ -47,203 +43,58 @@ function formatDateBadge(timestamp: number): string {
 }
 
 /**
- * Extracts only the added or modified nodes, edges, stacks, subcanvases, and vault items
- * in `localState` relative to `cloudState` so conflict backups never duplicate unchanged canvas data.
- */
-export function extractChangedDiffState(
-  cloudState: AtollState,
-  localState: AtollState
-): AtollState {
-  const cloudNodes = cloudState.nodes ?? {};
-  const localNodes = localState.nodes ?? {};
-  const cloudEdges = cloudState.edges ?? {};
-  const localEdges = localState.edges ?? {};
-  const localStacks = localState.stacks ?? {};
-  const cloudSubs = cloudState.subcanvases ?? {};
-  const localSubs = localState.subcanvases ?? {};
-
-  const diffNodes: Record<string, AtollNode> = {};
-
-  // Pass 1: added or semantically modified nodes (ignoring x, y)
-  for (const [id, localNode] of Object.entries(localNodes)) {
-    const cloudNode = cloudNodes[id];
-    if (!cloudNode || !isNodeContentEqual(localNode, cloudNode, { ignorePosition: true })) {
-      diffNodes[id] = localNode;
-    }
-  }
-
-  // Pass 2: fallback for position-only edits if no content/new nodes differed
-  if (Object.keys(diffNodes).length === 0) {
-    for (const [id, localNode] of Object.entries(localNodes)) {
-      const cloudNode = cloudNodes[id];
-      if (cloudNode && !isNodeContentEqual(localNode, cloudNode, { ignorePosition: false })) {
-        diffNodes[id] = localNode;
-      }
-    }
-  }
-
-  const diffNodeIds = new Set(Object.keys(diffNodes));
-
-  // Collect edges belonging to diffNodes or newly added/modified touching at least one diffNode
-  const diffEdges: Record<string, AtollEdge> = {};
-  for (const [edgeId, localEdge] of Object.entries(localEdges)) {
-    const src = localEdge.sourceNodeId ?? localEdge.fromNodeId ?? '';
-    const tgt = localEdge.targetNodeId ?? localEdge.toNodeId ?? '';
-    const bothInDiff = diffNodeIds.has(src) && diffNodeIds.has(tgt);
-    const touchesDiff = diffNodeIds.has(src) || diffNodeIds.has(tgt);
-    const cloudEdge = cloudEdges[edgeId];
-    const edgeChanged =
-      !cloudEdge || canonicalStringify(localEdge) !== canonicalStringify(cloudEdge);
-
-    if (bothInDiff || (touchesDiff && edgeChanged)) {
-      diffEdges[edgeId] = localEdge;
-    }
-  }
-
-  // Collect stacks referencing any diffNode
-  const diffStacks: Record<string, CompoundStack> = {};
-  for (const [stackId, stack] of Object.entries(localStacks)) {
-    const keptNodeIds = stack.nodeIds.filter((nId) => diffNodeIds.has(nId));
-    if (keptNodeIds.length > 0) {
-      diffStacks[stackId] = {
-        ...stack,
-        nodeIds: keptNodeIds,
-      };
-    }
-  }
-
-  // Collect changed/new subcanvases and ancestor chains of diffNodes
-  const diffSubcanvases: Record<string, Subcanvas> = {};
-  const includeSubWithAncestors = (startSubId: string | null | undefined) => {
-    let curr = startSubId ?? null;
-    const visited = new Set<string>();
-    while (curr && localSubs[curr] && !visited.has(curr)) {
-      visited.add(curr);
-      if (!diffSubcanvases[curr]) {
-        const sub = localSubs[curr];
-        diffSubcanvases[curr] = {
-          ...sub,
-          nodeIds: sub.nodeIds.filter((nId) => diffNodeIds.has(nId)),
-        };
-      }
-      curr = localSubs[curr].parentSubcanvasId ?? null;
-    }
-  };
-
-  for (const [subId, localSub] of Object.entries(localSubs)) {
-    const cloudSub = cloudSubs[subId];
-    if (
-      !cloudSub ||
-      localSub.title !== cloudSub.title ||
-      (localSub.parentSubcanvasId ?? null) !== (cloudSub.parentSubcanvasId ?? null)
-    ) {
-      includeSubWithAncestors(subId);
-    }
-  }
-
-  for (const node of Object.values(diffNodes)) {
-    if (node.subcanvasId) {
-      includeSubWithAncestors(node.subcanvasId);
-    }
-    const explicitChild =
-      typeof node.metadata?.childSubcanvasId === 'string'
-        ? node.metadata.childSubcanvasId
-        : undefined;
-    for (const cand of [explicitChild, `subcanvas-${node.id}`, `subcanvas-for-${node.id}`]) {
-      if (cand && localSubs[cand]) {
-        includeSubWithAncestors(cand);
-      }
-    }
-  }
-
-  // Collect new or changed vault items
-  const cloudVaultMap = new Map<string, AtollNode>();
-  for (const item of cloudState.vault ?? []) {
-    cloudVaultMap.set(item.id, item);
-  }
-  const diffVault: AtollNode[] = [];
-  for (const item of localState.vault ?? []) {
-    const cloudItem = cloudVaultMap.get(item.id);
-    if (!cloudItem || !isNodeContentEqual(item, cloudItem)) {
-      diffVault.push(item);
-    }
-  }
-
-  return {
-    currentSubcanvasId: null,
-    nodes: diffNodes,
-    edges: diffEdges,
-    stacks: diffStacks,
-    vault: diffVault,
-    viewport: localState.viewport ?? { x: 0, y: 0, zoom: 1 },
-    subcanvases: diffSubcanvases,
-  };
-}
-
-/**
- * Merges `incomingState` (guest workspace or local conflict diff) into `cloudState`
+ * Merges a pre-login guest workspace (`guestState`) into an existing `cloudState`
  * inside an isolated root subcanvas + portal node placed in non-overlapping free space.
  */
-export function mergeIntoPortalSubcanvas(
+export function mergeGuestIntoCloudPortal(
   cloudState: AtollState,
-  incomingState: AtollState,
-  options: {
-    mode: PortalMergeMode;
+  guestState: AtollState,
+  options?: {
     title?: string;
     now?: number;
   }
 ): PortalMergeResult {
-  const now = options.now ?? Date.now();
-  const sourceSlice =
-    options.mode === 'conflict-diff'
-      ? extractChangedDiffState(cloudState, incomingState)
-      : incomingState;
+  const now = options?.now ?? Date.now();
 
-  if (!isNonEmptyAtollState(sourceSlice)) {
+  if (!isNonEmptyAtollState(guestState)) {
     return {
       status: 'no-diff',
       mergedState: cloudState,
     };
   }
 
-  const prefix = options.mode === 'guest-import' ? 'mig' : 'bak';
-  const tag = `${prefix}_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const tag = `mig_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const remapId = (oldId: string): string => `${tag}_${oldId}`;
 
   const containerSubId = `subcanvas-${tag}-root`;
-  const defaultTitle =
-    options.mode === 'guest-import'
-      ? `가져온 생각 조각 (${formatDateBadge(now)})`
-      : `동기화 충돌 백업 (${formatDateBadge(now)})`;
-  const containerTitle = options.title?.trim() || defaultTitle;
+  const containerTitle =
+    options?.title?.trim() || `가져온 생각 조각 (${formatDateBadge(now)})`;
 
-  const sourceNodes = sourceSlice.nodes ?? {};
-  const sourceEdges = sourceSlice.edges ?? {};
-  const sourceStacks = sourceSlice.stacks ?? {};
-  const sourceSubs = sourceSlice.subcanvases ?? {};
-  const sourceVault = Array.isArray(sourceSlice.vault) ? sourceSlice.vault : [];
+  const sourceNodes = guestState.nodes ?? {};
+  const sourceEdges = guestState.edges ?? {};
+  const sourceStacks = guestState.stacks ?? {};
+  const sourceSubs = guestState.subcanvases ?? {};
+  const sourceVault = Array.isArray(guestState.vault) ? guestState.vault : [];
 
   const sourceNodeIds = new Set(Object.keys(sourceNodes));
   const sourceSubIds = new Set(Object.keys(sourceSubs));
   const sourceStackIds = new Set(Object.keys(sourceStacks));
 
-  // Build cloned base collections from cloudState
   const nextNodes: Record<string, AtollNode> = { ...(cloudState.nodes ?? {}) };
   const nextEdges: Record<string, AtollEdge> = { ...(cloudState.edges ?? {}) };
   const nextStacks: Record<string, CompoundStack> = { ...(cloudState.stacks ?? {}) };
   const nextSubcanvases: Record<string, Subcanvas> = { ...(cloudState.subcanvases ?? {}) };
   const nextVault: AtollNode[] = [...(cloudState.vault ?? [])];
 
-  // 1. Register the isolation container subcanvas directly under root (parentSubcanvasId: null)
-  const containerNodeIds: string[] = [];
+  // 1. Register the isolation container subcanvas directly under root
   nextSubcanvases[containerSubId] = {
     id: containerSubId,
     parentSubcanvasId: null,
     title: containerTitle,
-    nodeIds: containerNodeIds,
+    nodeIds: [],
   };
 
-  // 2. Remap all source subcanvases and re-parent top-level ones under containerSubId
+  // 2. Remap all guest subcanvases and re-parent top-level ones under containerSubId
   const subNodeIdSets: Record<string, Set<string>> = {
     [containerSubId]: new Set<string>(),
   };
@@ -268,7 +119,7 @@ export function mergeIntoPortalSubcanvas(
     };
   }
 
-  // 3. Remap all source nodes and deep references (symbolicTargetId, childSubcanvasId, stackId)
+  // 3. Remap all guest nodes and deep references (symbolicTargetId, childSubcanvasId, stackId)
   for (const [oldNodeId, node] of Object.entries(sourceNodes)) {
     const newNodeId = remapId(oldNodeId);
     const hasMappedSub = Boolean(node.subcanvasId && sourceSubIds.has(node.subcanvasId));
@@ -309,7 +160,7 @@ export function mergeIntoPortalSubcanvas(
       };
     }
 
-    const remappedNode: AtollNode = {
+    nextNodes[newNodeId] = {
       ...node,
       id: newNodeId,
       subcanvasId: targetSubId,
@@ -319,14 +170,12 @@ export function mergeIntoPortalSubcanvas(
       ...(nextMetadata !== undefined ? { metadata: nextMetadata } : {}),
     };
 
-    nextNodes[newNodeId] = remappedNode;
     if (!subNodeIdSets[targetSubId]) {
       subNodeIdSets[targetSubId] = new Set<string>();
     }
     subNodeIdSets[targetSubId].add(newNodeId);
   }
 
-  // Sync remapped nodeIds back onto each subcanvas
   for (const [subId, idSet] of Object.entries(subNodeIdSets)) {
     if (nextSubcanvases[subId]) {
       nextSubcanvases[subId] = {
@@ -431,7 +280,7 @@ export function mergeIntoPortalSubcanvas(
   const vaultNotice =
     sourceVault.length > 0 ? ` (창고 블럭 ${sourceVault.length}개도 함께 보관됨)` : '';
 
-  const portalNode: AtollNode = {
+  nextNodes[portalNodeId] = {
     id: portalNodeId,
     type: 'memo',
     x: safeX,
@@ -444,12 +293,9 @@ export function mergeIntoPortalSubcanvas(
     metadata: {
       childSubcanvasId: containerSubId,
       isImportedPortal: true,
-      mergeMode: options.mode,
       importedAt: now,
     },
   };
-
-  nextNodes[portalNodeId] = portalNode;
 
   const validCurrentSubId =
     cloudState.currentSubcanvasId && nextSubcanvases[cloudState.currentSubcanvasId]
@@ -466,7 +312,6 @@ export function mergeIntoPortalSubcanvas(
     subcanvases: nextSubcanvases,
   };
 
-  // Check Firestore 900KB guardrail including envelope metadata overhead
   const estimatedBytes = estimatePayloadBytes({
     schemaVersion: 1,
     revision: 1,
@@ -480,8 +325,8 @@ export function mergeIntoPortalSubcanvas(
     return {
       status: 'oversize',
       cloudState,
-      backupState: incomingState,
-      backupJson: JSON.stringify(sanitizeForFirestore(incomingState), null, 2),
+      backupState: guestState,
+      backupJson: JSON.stringify(sanitizeForFirestore(guestState), null, 2),
       estimatedBytes,
     };
   }
@@ -497,7 +342,7 @@ export function mergeIntoPortalSubcanvas(
 }
 
 /**
- * Triggers a client-side JSON file download for local/conflict emergency backups.
+ * Triggers a client-side JSON file download for emergency backups.
  */
 export function downloadStateBackupJson(
   stateOrJson: AtollState | string,
