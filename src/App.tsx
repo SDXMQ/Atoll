@@ -10,19 +10,22 @@ import {
   hasPersistedData,
   useAtollStoreInstance,
 } from './hooks/useAtollStore';
+import { isApplePlatform, usePrefersDarkMode } from './hooks/useAccessibilityPrefs';
 import { Toaster, toast } from 'sonner';
 
 export default function App() {
   const [showLanding, setShowLanding] = useState(!hasPersistedData);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [isMiniMapOpen, setIsMiniMapOpen] = useState(false);
+  const [isVaultOpen, setIsVaultOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const storeInstance = useAtollStoreInstance();
+  const prefersDarkMode = usePrefersDarkMode();
 
-  // Global Keyboard Shortcuts (Save: Cmd/Ctrl+S, Undo: Cmd/Ctrl+Z, Redo: Cmd/Ctrl+Shift+Z or Ctrl+Y)
+  // Global Keyboard Shortcuts (Save: Cmd/Ctrl+S, Undo/Redo, Help: ?)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const isMac =
-        typeof navigator !== 'undefined' &&
-        /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+      const isMac = isApplePlatform();
       const isCmdOrCtrl = isMac ? e.metaKey : e.ctrlKey;
 
       // Cmd/Ctrl + S works even when focus is inside an active input/textarea
@@ -49,6 +52,8 @@ export default function App() {
               }
             } else if (res.reason === 'offline') {
               toast.warning('오프라인 상태입니다. 로컬에 보관되었으며 연결 시 자동 동기화됩니다.');
+            } else if (res.reason === 'conflict') {
+              toast.warning('동기화 충돌을 먼저 해결해 주세요.');
             } else if (res.message) {
               toast.error(res.message);
             }
@@ -57,7 +62,7 @@ export default function App() {
         return;
       }
 
-      // Do not hijack undo/redo when user is typing in form inputs, textareas, or contentEditable
+      // Do not hijack canvas shortcuts when user is typing in form inputs, textareas, or contentEditable
       const active = document.activeElement;
       const isEditing =
         active &&
@@ -66,6 +71,12 @@ export default function App() {
           (active as HTMLElement).isContentEditable);
 
       if (isEditing) {
+        return;
+      }
+
+      if (e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey && !showLanding && !quickCaptureOpen) {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
         return;
       }
 
@@ -85,44 +96,59 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [storeInstance]);
+  }, [storeInstance, showLanding, quickCaptureOpen]);
 
   return (
     <div
-      className="w-screen h-dvh relative overflow-hidden text-[#27374D] bg-[#F8FAFC] font-sans select-none"
+      className="w-screen h-dvh relative overflow-hidden text-[var(--ink-primary)] bg-[var(--surface-canvas)] font-sans"
       data-vaul-drawer-wrapper=""
     >
-      {/* 2 & 3. Idea Canvas & Subpage View */}
-      <TopNavbar
-        onOpenQuickCapture={() => setQuickCaptureOpen(true)}
-        onOpenLanding={() => setShowLanding(true)}
-      />
-      <CloudSyncDialogs />
-      <AtollCanvas />
-      <QuickCaptureBar
-        open={quickCaptureOpen}
-        onOpenChange={setQuickCaptureOpen}
-      />
-      <BalloonVault />
+      {/* Background workspace isolated via inert while full-screen LandingCapture modal is open */}
+      <div className="w-full h-full" inert={showLanding ? true : undefined}>
+        <TopNavbar
+          onOpenQuickCapture={() => setQuickCaptureOpen(true)}
+          onOpenLanding={() => setShowLanding(true)}
+          isMiniMapOpen={isMiniMapOpen}
+          onToggleMiniMap={() => setIsMiniMapOpen((prev) => !prev)}
+          isVaultOpen={isVaultOpen}
+          onToggleVault={() => setIsVaultOpen((prev) => !prev)}
+          shortcutsOpen={shortcutsOpen}
+          onShortcutsOpenChange={setShortcutsOpen}
+        />
+        <CloudSyncDialogs />
+        <AtollCanvas
+          isMiniMapOpen={isMiniMapOpen}
+          onMiniMapOpenChange={setIsMiniMapOpen}
+          onOpenQuickCapture={() => setQuickCaptureOpen(true)}
+        />
+        <QuickCaptureBar
+          open={quickCaptureOpen}
+          onOpenChange={setQuickCaptureOpen}
+        />
+        <BalloonVault
+          open={isVaultOpen}
+          onOpenChange={setIsVaultOpen}
+        />
 
-      {/* 1. Initial Thought Capture Landing View */}
+        {/* Semantic Footer Landmark */}
+        <footer className="sr-only">
+          <p>Atoll Spatial Idea Canvas — 아이디어 기록 및 공간 구조화 캔버스. Made by natetv07@gmail.com.</p>
+        </footer>
+      </div>
+
+      {/* Initial Thought Capture Landing Modal */}
       {showLanding && (
         <LandingCapture onDismiss={() => setShowLanding(false)} />
       )}
 
-      {/* 4. Semantic Footer Landmark */}
-      <footer className="sr-only">
-        <p>Atoll Spatial Idea Canvas — 아이디어 기록 및 공간 구조화 캔버스. Made by natetv07@gmail.com.</p>
-      </footer>
-
       <Toaster
-        theme="light"
+        theme={prefersDarkMode ? 'dark' : 'light'}
         position="bottom-center"
         visibleToasts={2}
-        duration={2200}
+        duration={5000}
         toastOptions={{
           className:
-            '!bg-white/95 !backdrop-blur-md !text-[#27374D] !border-[#DDE6ED] !shadow-md !rounded-[4px] !text-xs !py-2 !px-3',
+            'glass-surface !bg-[var(--surface-chrome)] !backdrop-blur-md !text-[var(--ink-primary)] !border-[var(--border-subtle)] !shadow-md !rounded-[6px] !text-xs !py-2.5 !px-3.5',
         }}
       />
     </div>
