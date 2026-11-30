@@ -51,3 +51,26 @@ export function getCurrentViewportCenter(offsetRange: number = 20): { x: number;
     y: Math.round(150 + cascadeOffset + jitterY),
   };
 }
+
+/**
+ * Smoothly pans/centers the canvas viewport onto a target block.
+ */
+export function focusNodeInViewport(
+  node: { x: number; y: number; width?: number; height?: number },
+  options?: { duration?: number }
+): boolean {
+  if (!globalFlowInstance) {
+    return false;
+  }
+
+  const centerX = (node.x || 0) + (node.width || 260) / 2;
+  const centerY = (node.y || 0) + (node.height || 120) / 2;
+  const currentZoom = globalFlowInstance.getViewport().zoom || 1;
+  const targetZoom = Math.max(currentZoom, 0.95);
+
+  globalFlowInstance.setCenter(centerX, centerY, {
+    zoom: targetZoom,
+    duration: options?.duration ?? 200,
+  });
+  return true;
+}

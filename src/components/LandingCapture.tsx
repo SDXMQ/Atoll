@@ -46,6 +46,9 @@ interface AttachedMedia {
   url: string;
 }
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function LandingCapture({ onDismiss }: LandingCaptureProps) {
   const store = useAtollStoreInstance();
   const authState = useAuthState();
@@ -54,12 +57,62 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
   const [attachedMedia, setAttachedMedia] = useState<AttachedMedia | null>(
     null,
   );
+  const dialogRef = useRef<HTMLElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
     textareaRef.current?.focus();
+
+    return () => {
+      if (previouslyFocused && typeof previouslyFocused.focus === "function") {
+        previouslyFocused.focus();
+      }
+    };
   }, []);
+
+  // Keyboard focus trap + Escape dismissal (HIG Full Keyboard Access & Modality)
+  useEffect(() => {
+    const handleDialogKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        // Yield to open Radix popovers/menus if any exist in the DOM
+        if (document.querySelector('[role="menu"][data-state="open"]')) {
+          return;
+        }
+        e.preventDefault();
+        onDismiss();
+        return;
+      }
+
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+        ).filter((el) => el.offsetParent !== null);
+
+        if (focusables.length === 0) return;
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+
+        if (e.shiftKey) {
+          if (!active || active === first || !dialogRef.current.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (!active || active === last || !dialogRef.current.contains(active)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleDialogKeyDown);
+    return () => window.removeEventListener("keydown", handleDialogKeyDown);
+  }, [onDismiss]);
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -84,13 +137,13 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
     const urlToUse = attachedMedia?.url?.trim() || "";
 
     if (!textToUse && !urlToUse) {
-      toast.error("내용을 입력해주세요.");
+      toast.error("내용을 입력해 주세요.");
       return;
     }
 
     if (urlToUse && isOversizedDataUrl(urlToUse)) {
       toast.error(
-        "50KB 이상의 인라인 데이터 URL은 클라우드 저장 한도를 초과할 수 있습니다. 외부 이미지 URL을 입력해 주세요."
+        "50KB 이상의 인라인 데이터 URL은 클라우드 저장 한도를 초과할 수 있습니다. 외부 이미지 URL을 입력해 주세요.",
       );
       return;
     }
@@ -118,7 +171,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
     }
 
     store.addNode({
-      id: generateId('block'),
+      id: generateId("block"),
       type: nodeType,
       x: centerX + (Math.random() * 40 - 20),
       y: centerY + (Math.random() * 40 - 20),
@@ -156,18 +209,19 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
 
   return (
     <section
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="landing-hero-title"
-      className="fixed inset-0 z-[600] flex items-center justify-center bg-[#F8FAFC] text-[#27374D] select-none animate-in fade-in duration-200"
+      className="fixed inset-0 z-[600] flex items-center justify-center bg-[var(--surface-canvas)] text-[var(--ink-primary)] animate-in fade-in duration-200"
     >
-      {/* Absolute Top Bar */}
-      <div className="absolute top-6 left-6 right-6 flex items-center justify-between pointer-events-auto">
+      {/* Safe-area-aware Top Bar */}
+      <div className="absolute top-[max(1.5rem,env(safe-area-inset-top))] left-[max(1.5rem,env(safe-area-inset-left))] right-[max(1.5rem,env(safe-area-inset-right))] flex items-center justify-between pointer-events-auto select-none">
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-[6px] bg-[#27374D] flex items-center justify-center text-white shadow-xs">
-            <Sparkles className="w-4 h-4" />
+          <div className="w-7 h-7 rounded-[6px] bg-[var(--accent-bg)] flex items-center justify-center text-[var(--accent-fg)] shadow-xs">
+            <Sparkles className="w-4 h-4" aria-hidden="true" />
           </div>
-          <span className="font-mono text-sm font-bold tracking-widest text-[#27374D]">
+          <span className="font-mono text-sm font-bold tracking-widest text-[var(--ink-primary)]">
             ATOLL
           </span>
         </div>
@@ -179,7 +233,8 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-xs text-[#27374D] gap-1.5 rounded-full px-2.5 py-1.5 border border-[#DDE6ED] bg-white/80 hover:bg-white"
+                  aria-label="계정 메뉴"
+                  className="text-xs text-[var(--ink-primary)] gap-1.5 rounded-full px-2.5 py-1.5 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)]"
                 >
                   {authState.user.photoURL ? (
                     <img
@@ -189,7 +244,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <span className="w-4 h-4 rounded-full bg-[#27374D] text-white text-[10px] font-bold flex items-center justify-center">
+                    <span className="w-4 h-4 rounded-full bg-[var(--accent-bg)] text-[var(--accent-fg)] text-[11px] font-bold flex items-center justify-center">
                       {(authState.user.displayName || authState.user.email || "U")[0].toUpperCase()}
                     </span>
                   )}
@@ -200,27 +255,27 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52 z-[700]">
                 <DropdownMenuLabel className="normal-case font-normal">
-                  <div className="font-semibold text-[#27374D] text-xs truncate">
+                  <div className="font-semibold text-[var(--ink-primary)] text-xs truncate">
                     {authState.user.displayName || "Google 사용자"}
                   </div>
-                  <div className="text-[10px] text-[#526D82] truncate">
+                  <div className="text-[11px] text-[var(--ink-secondary)] truncate">
                     {authState.user.email}
                   </div>
-                  <div className="text-[10px] font-mono text-[#526D82] mt-1">
-                    Revision #{cloudSync.baseRevision}
+                  <div className="text-[11px] font-mono text-[var(--ink-secondary)] mt-1">
+                    버전 #{cloudSync.baseRevision}
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={exportWorkspaceJsonBackup}>
-                  <Download className="w-3.5 h-3.5" />
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
                   JSON 백업 내보내기
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={() => void requestSignOut()}
-                  className="text-rose-600 focus:bg-rose-50 focus:text-rose-700"
+                  className="text-[var(--danger-ink)] focus:bg-[var(--danger-soft)] focus:text-[var(--danger-ink)]"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                   로그아웃
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -231,9 +286,9 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               size="sm"
               disabled={authState.loading}
               onClick={() => void loginWithGoogle()}
-              className="text-xs text-[#27374D] gap-1.5 rounded-full px-3 py-1.5 bg-white border border-[#DDE6ED] hover:bg-[#F8FAFC]"
+              className="text-xs gap-1.5 rounded-full px-3 py-1.5"
             >
-              <LogIn className="w-3.5 h-3.5 text-[#526D82]" />
+              <LogIn className="w-3.5 h-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
               <span>Google 로그인</span>
             </Button>
           )}
@@ -242,40 +297,38 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
             variant="ghost"
             size="sm"
             onClick={onDismiss}
-            className="text-xs sm:text-sm text-[#526D82] hover:text-[#27374D] gap-1.5 rounded-full px-3.5 py-1.5 focus-visible:ring-2 focus-visible:ring-[#27374D]"
+            className="text-xs sm:text-sm gap-1.5 rounded-full px-3.5 py-1.5"
           >
-            <span>캔버스 이동</span>
-            <ArrowRight className="w-4 h-4" />
+            <span>캔버스로 이동</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Button>
         </div>
       </div>
 
-      {/* Centered Section (ChatGPT Style Visual Center) */}
+      {/* Centered Capture Area */}
       <div className="w-full max-w-2xl mx-auto flex flex-col items-center justify-center px-4 -mt-6 sm:-mt-10 max-h-[85vh] overflow-y-auto">
-        {/* Atoll Hero Typography - Enlarged */}
         <h2
           id="landing-hero-title"
-          className="text-5xl sm:text-6xl md:text-9xl font-mono font-bold tracking-tight text-[#27374D] mb-2.5 text-center select-none shrink-0"
+          className="text-5xl sm:text-6xl md:text-8xl font-mono font-bold tracking-tight text-[var(--ink-primary)] mb-2.5 text-center select-none shrink-0"
         >
           Atoll
         </h2>
-        <p className="text-sm sm:text-base text-[#526D82] text-center mb-8 sm:mb-10 font-sans shrink-0">
+        <p className="text-sm sm:text-base text-[var(--ink-secondary)] text-center mb-8 sm:mb-10 font-sans shrink-0">
           어떤 생각이든 자유롭게 기록하고 연결하세요
         </p>
 
         {/* Rounded Input Capsule Box */}
-        <div className="w-full bg-white rounded-[28px] border border-[#DDE6ED] shadow-sm hover:shadow focus-within:shadow-md focus-within:border-[#526D82] transition-all px-3.5 sm:px-5 py-2.5 sm:py-3 flex flex-col gap-2 shrink-0">
-          {/* Attached Media Section */}
+        <div className="w-full bg-[var(--surface-elevated)] rounded-[28px] border border-[var(--border-subtle)] shadow-sm hover:shadow focus-within:shadow-md focus-within:border-[var(--focus-ring)] transition-all px-3.5 sm:px-5 py-2.5 sm:py-3 flex flex-col gap-2 shrink-0">
           {attachedMedia && (
-            <div className="flex items-center gap-2 px-3 py-2 bg-[#F8FAFC] border border-[#DDE6ED] rounded-xl text-xs sm:text-sm">
+            <div className="flex items-center gap-2 px-3 py-2 bg-[var(--surface-canvas)] border border-[var(--border-subtle)] rounded-xl text-xs sm:text-sm">
               {attachedMedia.type === "image" && (
-                <ImageIcon className="w-4 h-4 text-[#526D82] shrink-0" />
+                <ImageIcon className="w-4 h-4 text-[var(--ink-secondary)] shrink-0" aria-hidden="true" />
               )}
               {attachedMedia.type === "video" && (
-                <Video className="w-4 h-4 text-[#526D82] shrink-0" />
+                <Video className="w-4 h-4 text-[var(--ink-secondary)] shrink-0" aria-hidden="true" />
               )}
               {attachedMedia.type === "pdf" && (
-                <FileUp className="w-4 h-4 text-[#526D82] shrink-0" />
+                <FileUp className="w-4 h-4 text-[var(--ink-secondary)] shrink-0" aria-hidden="true" />
               )}
 
               <label htmlFor="landing-media-url" className="sr-only">
@@ -285,7 +338,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                 ref={mediaInputRef}
                 id="landing-media-url"
                 name="mediaUrl"
-                type="text"
+                type="url"
                 value={attachedMedia.url}
                 onChange={(e) =>
                   setAttachedMedia({ ...attachedMedia, url: e.target.value })
@@ -298,13 +351,13 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                       ? "YouTube URL 입력..."
                       : "문서/PDF 링크 입력..."
                 }
-                className="flex-1 bg-transparent border-none outline-none text-xs sm:text-sm text-[#27374D] placeholder:text-[#526D82]/70 focus-visible:ring-2 focus-visible:ring-[#27374D] rounded-[2px]"
+                className="flex-1 bg-transparent border-none outline-none text-xs sm:text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-[3px]"
               />
 
               <button
                 type="button"
                 onClick={() => setAttachedMedia(null)}
-                className="p-1 rounded-full text-[#526D82] hover:text-[#27374D] hover:bg-[#DDE6ED]/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
+                className="hit-target-expand w-7 h-7 rounded-full text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                 title="첨부 취소"
                 aria-label="첨부 취소"
               >
@@ -313,50 +366,48 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
             </div>
           )}
 
-          {/* Inline Input Row: [+] Button, Auto-expanding Textarea, Send Button */}
+          {/* Inline Input Row */}
           <div
             className={`flex w-full gap-2.5 sm:gap-3 ${
               content.includes("\n") ? "items-end" : "items-center"
             }`}
           >
-            {/* Left: + Button for Multimedia */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="w-10 h-10 rounded-full shrink-0 border border-[#DDE6ED] hover:border-[#526D82] text-[#526D82] hover:text-[#27374D] hover:bg-[#F8FAFC] flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
+                  className="w-10 h-10 rounded-full shrink-0 border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                   title="멀티미디어 추가"
                   aria-label="멀티미디어 추가"
                 >
                   <Plus className="w-5 h-5" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-48">
+              <DropdownMenuContent align="start" className="w-48 z-[700]">
                 <DropdownMenuItem
                   onClick={() => setAttachedMedia({ type: "image", url: "" })}
-                  className="cursor-pointer py-2 text-xs sm:text-sm"
+                  className="py-2 text-xs sm:text-sm"
                 >
-                  <ImageIcon className="w-4 h-4 mr-2 text-[#526D82]" />
+                  <ImageIcon className="w-4 h-4 mr-2 text-[var(--ink-secondary)]" aria-hidden="true" />
                   <span>이미지 추가</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setAttachedMedia({ type: "video", url: "" })}
-                  className="cursor-pointer py-2 text-xs sm:text-sm"
+                  className="py-2 text-xs sm:text-sm"
                 >
-                  <Video className="w-4 h-4 mr-2 text-[#526D82]" />
+                  <Video className="w-4 h-4 mr-2 text-[var(--ink-secondary)]" aria-hidden="true" />
                   <span>유튜브 영상 추가</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setAttachedMedia({ type: "pdf", url: "" })}
-                  className="cursor-pointer py-2 text-xs sm:text-sm"
+                  className="py-2 text-xs sm:text-sm"
                 >
-                  <FileUp className="w-4 h-4 mr-2 text-[#526D82]" />
+                  <FileUp className="w-4 h-4 mr-2 text-[var(--ink-secondary)]" aria-hidden="true" />
                   <span>문서 / PDF 추가</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/* Center: Auto-expanding Textarea */}
             <label htmlFor="landing-thought-input" className="sr-only">
               새 아이디어 내용 입력
             </label>
@@ -369,23 +420,22 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
               onKeyDown={handleKeyDown}
               placeholder={
                 attachedMedia
-                  ? "아이디어에 대한 메모나 설명을 덧붙여보세요..."
+                  ? "아이디어에 대한 메모나 설명을 덧붙여 보세요..."
                   : "어떤 생각이든 자유롭게 적어보세요..."
               }
               rows={1}
               style={{ minHeight: "32px", height: "32px" }}
-              className="flex-1 resize-none py-0.5 px-2 text-base sm:text-lg text-[#27374D] bg-transparent border-none outline-none leading-7 placeholder:text-[#526D82]/70 max-h-48 overflow-y-auto block focus-visible:ring-2 focus-visible:ring-[#27374D] rounded-[3px]"
+              className="flex-1 resize-none py-0.5 px-2 text-base sm:text-lg text-[var(--ink-primary)] bg-transparent border-none outline-none leading-7 placeholder:text-[var(--ink-secondary)] max-h-48 overflow-y-auto block focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-[3px]"
             />
 
-            {/* Right: Circular Send Button */}
             <button
               type="button"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-all shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] ${
+              className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-all shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
                 canSubmit
-                  ? "bg-[#27374D] text-white hover:bg-[#526D82] cursor-pointer"
-                  : "bg-[#DDE6ED] text-[#526D82] cursor-not-allowed opacity-60"
+                  ? "bg-[var(--accent-bg)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] cursor-pointer"
+                  : "bg-[var(--surface-chip)] text-[var(--ink-secondary)] cursor-not-allowed opacity-70"
               }`}
               title="아이디어 기록 (Enter)"
               aria-label="아이디어 기록"
@@ -396,17 +446,20 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
         </div>
 
         {/* Keyboard shortcut guide */}
-        <div className="hidden sm:flex items-center gap-1.5 mt-8 sm:mt-9 text-xs text-[#526D82] font-mono select-none shrink-0">
-          <Kbd className="px-1.5 py-0.5 text-[11px]">Enter</Kbd>
+        <div className="hidden sm:flex items-center gap-1.5 mt-8 sm:mt-9 text-xs text-[var(--ink-secondary)] font-mono select-none shrink-0">
+          <Kbd className="px-1.5 py-0.5">Enter</Kbd>
           <span>새 블럭 생성</span>
-          <span className="mx-1">•</span>
-          <Kbd className="px-1.5 py-0.5 text-[11px]">Shift + Enter</Kbd>
+          <span className="mx-1" aria-hidden="true">•</span>
+          <Kbd className="px-1.5 py-0.5">Shift + Enter</Kbd>
           <span>줄바꿈</span>
+          <span className="mx-1" aria-hidden="true">•</span>
+          <Kbd className="px-1.5 py-0.5">ESC</Kbd>
+          <span>캔버스로 이동</span>
         </div>
       </div>
 
-      {/* Absolute Bottom Caption */}
-      <div className="absolute bottom-6 left-0 right-0 text-center text-xs text-[#526D82] font-mono pointer-events-none">
+      {/* Safe-area-aware Bottom Caption */}
+      <div className="absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-0 right-0 text-center text-xs text-[var(--ink-secondary)] font-mono pointer-events-none select-none">
         Atoll • Spatial Idea Canvas
       </div>
     </section>
