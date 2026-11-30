@@ -60,6 +60,13 @@ import {
 import { generateId } from '../utils/id';
 import { toast } from 'sonner';
 
+function formatCapacityLabel(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))}KB`;
+}
+
 export interface TopNavbarProps {
   onOpenQuickCapture?: () => void;
   onOpenLanding?: () => void;
@@ -333,7 +340,7 @@ export function TopNavbar({
                       </span>
                     </TooltipTrigger>
                     <TooltipContent>
-                      {`문서 용량(${Math.round(cloudSync.estimatedDocBytes / 1024)}KB)이 한도에 근접했습니다. 보관함 정리를 권장합니다.`}
+                      {`문서 용량(${formatCapacityLabel(cloudSync.estimatedDocBytes)})이 한도에 근접했습니다. 보관함 정리를 권장합니다.`}
                     </TooltipContent>
                   </Tooltip>
                 ) : cloudSync.status === 'offline' ? (
@@ -623,8 +630,8 @@ export function TopNavbar({
                     {authState.user.email}
                   </div>
                   <div className="text-[11px] font-mono text-[var(--ink-secondary)] mt-1">
-                    버전 #{cloudSync.baseRevision} •{' '}
-                    {Math.max(1, Math.round(cloudSync.estimatedDocBytes / 1024))}KB
+                    버전 #{cloudSync.baseRevision} • {formatCapacityLabel(cloudSync.estimatedDocBytes)}
+                    {cloudSync.isChunked ? ' • 분할 저장' : ''}
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />

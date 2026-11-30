@@ -2,6 +2,11 @@ import { AtollNode, AtollState } from '../state/types';
 
 export const MAX_SAFE_DOC_BYTES = 900_000;
 export const WARN_DOC_BYTES = 800_000;
+export const INLINE_DOC_MAX_BYTES = 750_000;
+export const CHUNK_MAX_BYTES = 550_000;
+export const MAX_WORKSPACE_CHUNKS = 50;
+export const MAX_WORKSPACE_BYTES = CHUNK_MAX_BYTES * MAX_WORKSPACE_CHUNKS;
+export const WARN_WORKSPACE_BYTES = 20_000_000;
 export const KEEPALIVE_MAX_BYTES = 60_000;
 export const MAX_INLINE_DATA_URL_BYTES = 50_000;
 
@@ -174,6 +179,48 @@ export function isNodeContentEqual(
   };
 
   return canonicalStringify(normalize(a)) === canonicalStringify(normalize(b));
+}
+
+/**
+ * Splits a string into chunks each <= `maxChunkBytes` in UTF-8 without splitting
+ * multi-byte UTF-8 characters or UTF-16 surrogate pairs.
+ */
+export function splitUtf8SafeChunks(
+  text: string,
+  maxChunkBytes: number = CHUNK_MAX_BYTES
+): string[] {
+  if (!Number.isFinite(maxChunkBytes) || maxChunkBytes < 4) {
+    throw new RangeError('maxChunkBytes must be at least 4 bytes');
+  }
+  if (text.length === 0) {
+    return [''];
+  }
+
+  const chunks: string[] = [];
+  let chunkStart = 0;
+  let chunkBytes = 0;
+  let i = 0;
+
+  while (i < text.length) {
+    const cp = text.codePointAt(i)!;
+    const step = cp > 0xffff ? 2 : 1;
+    const cpBytes = cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+
+    if (chunkBytes + cpBytes > maxChunkBytes && i > chunkStart) {
+      chunks.push(text.slice(chunkStart, i));
+      chunkStart = i;
+      chunkBytes = 0;
+    }
+
+    chunkBytes += cpBytes;
+    i += step;
+  }
+
+  if (chunkStart < text.length) {
+    chunks.push(text.slice(chunkStart));
+  }
+
+  return chunks;
 }
 
 /**

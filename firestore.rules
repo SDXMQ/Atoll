@@ -9,20 +9,45 @@ rules_version = '2';
 // Collection: users/{userId}/workspaces
 // Document ID: {workspaceId}
 // Ownership: Enforced by {userId} path segment matching request.auth.uid
-// Fields:
-//   - schemaVersion: int (required, >= 1) - Workspace document schema version
-//   - revision: int (required, >= 1) - Client-supplied workspace write counter (Last-Write-Wins via setDoc / REST PATCH)
-//   - updatedAt: number (required, > 0) - Client JS epoch timestamp (ms) sent via SDK or REST PATCH
-//   - lastUpdatedByDeviceId: string (required, 1..128 chars) - Originating device identifier
-//   - contentHash: string (required, 1..128 chars) - Deterministic hash of workspace state
-//   - state: map (required) - Serialized AtollState tree:
-//       - nodes: map (required, size <= 5000) - Map of AtollNode records
-//       - edges: map (required, size <= 5000) - Map of AtollEdge records
-//       - stacks: map (required, size <= 2000) - Map of CompoundStack records
-//       - vault: list (required, size <= 2000) - List of stashed AtollNode items
-//       - subcanvases: map (optional, size <= 1000) - Map of Subcanvas records
-//       - viewport: map (optional, keys in ['x', 'y', 'zoom'], numeric values) - Camera state
-//       - currentSubcanvasId: string | null (optional, 1..128 chars if non-null) - Active subcanvas ID or null for root
+// Modes:
+//   1. Inline Workspace Document (legacy / <= 750KB):
+//      Fields (exact 6 required & allowed):
+//        - schemaVersion: int (required, >= 1) - Workspace document schema version
+//        - revision: int (required, >= 1) - Client-supplied workspace write counter (Last-Write-Wins via setDoc / REST PATCH)
+//        - updatedAt: number (required, > 0) - Client JS epoch timestamp (ms) sent via SDK or REST PATCH
+//        - lastUpdatedByDeviceId: string (required, 1..128 chars) - Originating device identifier
+//        - contentHash: string (required, 1..128 chars) - Deterministic hash of workspace state
+//        - state: map (required) - Serialized AtollState tree:
+//            - nodes: map (required, size <= 5000) - Map of AtollNode records
+//            - edges: map (required, size <= 5000) - Map of AtollEdge records
+//            - stacks: map (required, size <= 2000) - Map of CompoundStack records
+//            - vault: list (required, size <= 2000) - List of stashed AtollNode items
+//            - subcanvases: map (optional, size <= 1000) - Map of Subcanvas records
+//            - viewport: map (optional, keys in ['x', 'y', 'zoom'], numeric values) - Camera state
+//            - currentSubcanvasId: string | null (optional, 1..128 chars if non-null) - Active subcanvas ID or null for root
+//
+//   2. Chunked Workspace Manifest (> 750KB, up to 30MB across <= 50 chunks):
+//      Fields (exact 9 required & allowed):
+//        - schemaVersion: int (required, >= 1) - Manifest schema version (typically 2)
+//        - storageMode: string (required, == 'chunked') - Explicit chunked storage mode discriminator
+//        - revision: int (required, >= 1) - Client-supplied workspace write counter
+//        - updatedAt: number (required, > 0) - Client JS epoch timestamp (ms)
+//        - lastUpdatedByDeviceId: string (required, 1..128 chars) - Originating device identifier
+//        - contentHash: string (required, 1..128 chars) - Deterministic hash of workspace state
+//        - chunkSetId: string (required, 1..128 chars) - Copy-on-Write chunk generation identifier
+//        - chunkCount: int (required, 1..50) - Number of chunks in this chunk set
+//        - totalBytes: int (required, 1..30000000) - Total UTF-8 byte size of serialized workspace state
+//
+// Subcollection: users/{userId}/workspaces/{workspaceId}/chunks
+// Document ID: {chunkId} (typically "{chunkSetId}_{index}")
+// Ownership: Enforced by {userId} path segment matching request.auth.uid
+// Fields (exact 6 required & allowed):
+//   - chunkSetId: string (required, 1..128 chars) - Parent Copy-on-Write chunk set identifier
+//   - index: int (required, 0 <= index < chunkCount) - Zero-based chunk sequence index
+//   - chunkCount: int (required, 1..50) - Expected total chunk count for this set
+//   - revision: int (required, >= 1) - Workspace revision associated with this chunk set
+//   - data: string (required, size > 0, toUtf8().size() <= 700000) - UTF-8 safe JSON slice of AtollState
+//   - updatedAt: number (required, > 0) - Client JS epoch timestamp (ms)
 //
 // ===============================================================
 
@@ -102,8 +127,8 @@ service cloud.firestore {
           isValidBoundedString(state.currentSubcanvasId, 1, 128));
     }
 
-    // Validate full workspace document schema (used on both create and update)
-    function isValidWorkspaceDocument(data) {
+    // Validate inline workspace document schema (used on both create and update)
+    function isValidInlineWorkspaceDocument(data) {
       return data is map &&
         hasOnlyAllowedFields(data, [
           'schemaVersion',
@@ -132,20 +157,102 @@ service cloud.firestore {
         isValidWorkspaceState(data.state);
     }
 
+    // Validate chunked workspace manifest schema (used on both create and update)
+    function isValidChunkedWorkspaceManifest(data) {
+      return data is map &&
+        hasOnlyAllowedFields(data, [
+          'schemaVersion',
+          'storageMode',
+          'revision',
+          'updatedAt',
+          'lastUpdatedByDeviceId',
+          'contentHash',
+          'chunkSetId',
+          'chunkCount',
+          'totalBytes'
+        ]) &&
+        hasRequiredFields(data, [
+          'schemaVersion',
+          'storageMode',
+          'revision',
+          'updatedAt',
+          'lastUpdatedByDeviceId',
+          'contentHash',
+          'chunkSetId',
+          'chunkCount',
+          'totalBytes'
+        ]) &&
+        data.schemaVersion is int &&
+        data.schemaVersion >= 1 &&
+        data.storageMode is string &&
+        data.storageMode == 'chunked' &&
+        data.revision is int &&
+        data.revision >= 1 &&
+        data.updatedAt is number &&
+        data.updatedAt > 0 &&
+        isValidBoundedString(data.lastUpdatedByDeviceId, 1, 128) &&
+        isValidBoundedString(data.contentHash, 1, 128) &&
+        isValidBoundedString(data.chunkSetId, 1, 128) &&
+        data.chunkCount is int &&
+        data.chunkCount >= 1 &&
+        data.chunkCount <= 50 &&
+        data.totalBytes is int &&
+        data.totalBytes >= 1 &&
+        data.totalBytes <= 30000000;
+    }
+
+    // Validate workspace chunk document schema (used on both create and update)
+    function isValidWorkspaceChunk(data) {
+      return data is map &&
+        hasOnlyAllowedFields(data, [
+          'chunkSetId',
+          'index',
+          'chunkCount',
+          'revision',
+          'data',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'chunkSetId',
+          'index',
+          'chunkCount',
+          'revision',
+          'data',
+          'updatedAt'
+        ]) &&
+        isValidBoundedString(data.chunkSetId, 1, 128) &&
+        data.chunkCount is int &&
+        data.chunkCount >= 1 &&
+        data.chunkCount <= 50 &&
+        data.index is int &&
+        data.index >= 0 &&
+        data.index < data.chunkCount &&
+        data.revision is int &&
+        data.revision >= 1 &&
+        data.data is string &&
+        data.data.size() > 0 &&
+        data.data.toUtf8().size() <= 700000 &&
+        data.updatedAt is number &&
+        data.updatedAt > 0;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
 
     match /users/{userId}/workspaces/{workspaceId} {
-      allow get, list: if isOwner(userId);
+      allow get, list, delete: if isOwner(userId);
 
-      allow create: if isOwner(userId) &&
-                       isValidWorkspaceDocument(request.resource.data);
+      allow create, update: if isOwner(userId) &&
+                               (isValidInlineWorkspaceDocument(request.resource.data) ||
+                                isValidChunkedWorkspaceManifest(request.resource.data));
 
-      allow update: if isOwner(userId) &&
-                       isValidWorkspaceDocument(request.resource.data);
+      match /chunks/{chunkId} {
+        allow get, list, delete: if isOwner(userId);
 
-      allow delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+                                 isValidWorkspaceChunk(request.resource.data);
+      }
     }
 
     // Default deny catch-all for all other paths

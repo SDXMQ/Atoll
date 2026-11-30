@@ -589,4 +589,341 @@ describe('StorageManager Real-Time Streaming & 3-Way Auto-Merge Pipeline', () =>
     });
     expect(cloudAdapter.docs['u1'].revision).toBe(2);
   });
+
+  it('preserves ownerUid on pre-auth viewport scheduleSave and flush (prevents self-cloning on reload)', async () => {
+    const cloudState = makeState('CloudHome');
+    const hash = computeContentHash(cloudState);
+    cloudAdapter.docs['u1'] = {
+      schemaVersion: 1,
+      revision: 4,
+      updatedAt: Date.now() - 1000,
+      lastUpdatedByDeviceId: 'pc-1',
+      contentHash: hash,
+      state: cloudState,
+    };
+
+    localAdapter.saveStateSync(cloudState, {
+      ownerUid: 'u1',
+      baseRevision: 4,
+      pendingSync: false,
+      contentHash: hash,
+    });
+
+    const manager = createManager();
+    // Pre-auth viewport change & flush (simulating ReactFlow onInit/onMoveEnd before Firebase Auth resolves)
+    manager.scheduleSave({ ...cloudState, viewport: { x: 300, y: 120, zoom: 1.2 } });
+    manager.flush();
+
+    const cached = localAdapter.loadStateSync();
+    expect(cached?.ownerUid).toBe('u1');
+    expect(cached?.pendingSync).toBe(false);
+
+    let appState = cloudState;
+    const outcome = await manager.handleUserAuthenticated('u1', {
+      getCurrentState: () => appState,
+      applyState: (s) => {
+        appState = s;
+      },
+    });
+
+    expect(outcome.kind).toBe('cloud-loaded');
+    expect(cloudAdapter.saveCalls).toBe(0);
+    expect(Object.keys(appState.nodes)).toEqual(['node-CloudHome']);
+  });
+
+  it('preserves ownerUid and marks pendingSync on pre-auth content edit, recovering via Branch 1 without portals', async () => {
+    const cloudState = makeState('OriginalCloud');
+    const oldHash = computeContentHash(cloudState);
+    cloudAdapter.docs['u1'] = {
+      schemaVersion: 1,
+      revision: 2,
+      updatedAt: Date.now() - 5000,
+      lastUpdatedByDeviceId: 'pc-1',
+      contentHash: oldHash,
+      state: cloudState,
+    };
+
+    localAdapter.saveStateSync(cloudState, {
+      ownerUid: 'u1',
+      baseRevision: 2,
+      pendingSync: false,
+      contentHash: oldHash,
+      baselineHashes: computeBaselineHashes(cloudState),
+    });
+
+    const manager = createManager();
+    const editedBeforeAuth: AtollState = {
+      ...cloudState,
+      nodes: {
+        ...cloudState.nodes,
+        'quick-preauth': {
+          id: 'quick-preauth',
+          type: 'memo',
+          x: 200,
+          y: 200,
+          width: 260,
+          height: 140,
+          title: 'Pre-Auth Edit',
+        },
+      },
+    };
+    manager.scheduleSave(editedBeforeAuth);
+    expect(localAdapter.loadStateSync()?.ownerUid).toBe('u1');
+    expect(localAdapter.loadStateSync()?.pendingSync).toBe(true);
+
+    let appState = editedBeforeAuth;
+    const outcome = await manager.handleUserAuthenticated('u1', {
+      getCurrentState: () => appState,
+      applyState: (s) => {
+        appState = s;
+      },
+    });
+
+    expect(outcome.kind).toBe('boot-recovered');
+    expect(appState.nodes['quick-preauth']).toBeDefined();
+    expect(Object.keys(appState.nodes).some((id) => id.startsWith('portal-'))).toBe(false);
+  });
+
+  it('handles legacy ownerUid: null cache matching serverDoc without cloning or saving', async () => {
+    const cloudState = makeState('SyncedDoc');
+    cloudAdapter.docs['u1'] = {
+      schemaVersion: 1,
+      revision: 7,
+      updatedAt: Date.now() - 2000,
+      lastUpdatedByDeviceId: 'pc-1',
+      contentHash: computeContentHash(cloudState),
+      state: cloudState,
+    };
+
+    localAdapter.saveStateSync(
+      { ...cloudState, viewport: { x: 50, y: 50, zoom: 1.4 } },
+      { ownerUid: null, pendingSync: false }
+    );
+
+    const manager = createManager();
+    let appState = cloudState;
+    const outcome = await manager.handleUserAuthenticated('u1', {
+      getCurrentState: () => appState,
+      applyState: (s) => {
+        appState = s;
+      },
+    });
+
+    expect(outcome.kind).toBe('cloud-loaded');
+    expect(cloudAdapter.saveCalls).toBe(0);
+    expect(localAdapter.loadStateSync()?.ownerUid).toBe('u1');
+  });
+
+  it('supports >900KB workspaces (1.2MB) on both flushToCloud and guest portal merge without blocking', async () => {
+    const largeCloudState: AtollState = {
+      currentSubcanvasId: null,
+      nodes: {
+        'big-cloud': {
+          id: 'big-cloud',
+          type: 'memo',
+          x: 0,
+          y: 0,
+          width: 260,
+          height: 140,
+          title: 'Big Cloud Doc',
+          content: 'C'.repeat(650_000),
+        },
+      },
+      edges: {},
+      stacks: {},
+      vault: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+      subcanvases: {},
+    };
+
+    cloudAdapter.docs['u1'] = {
+      schemaVersion: 1,
+      revision: 1,
+      updatedAt: Date.now(),
+      lastUpdatedByDeviceId: 'pc-1',
+      contentHash: computeContentHash(largeCloudState),
+      state: largeCloudState,
+    };
+
+    const largeGuestState: AtollState = {
+      currentSubcanvasId: null,
+      nodes: {
+        'big-guest': {
+          id: 'big-guest',
+          type: 'memo',
+          x: 10,
+          y: 10,
+          width: 260,
+          height: 140,
+          title: 'Big Guest Doc',
+          content: 'G'.repeat(550_000),
+        },
+      },
+      edges: {},
+      stacks: {},
+      vault: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+      subcanvases: {},
+    };
+    localAdapter.saveStateSync(largeGuestState, { ownerUid: null });
+
+    const manager = createManager();
+    let appState = largeGuestState;
+    const authRes = await manager.handleUserAuthenticated('u1', {
+      getCurrentState: () => appState,
+      applyState: (s) => {
+        appState = s;
+      },
+    });
+
+    expect(authRes.kind).toBe('guest-portal-merged');
+    expect(manager.getCloudSyncState().estimatedDocBytes).toBeGreaterThan(1_100_000);
+    expect(manager.getCloudSyncState().isChunked).toBe(true);
+
+    const editedOver1_2MB: AtollState = {
+      ...appState,
+      nodes: {
+        ...appState.nodes,
+        'extra-block': {
+          id: 'extra-block',
+          type: 'memo',
+          x: 400,
+          y: 400,
+          width: 260,
+          height: 140,
+          title: 'Extra over 1.2MB',
+          content: 'E'.repeat(100_000),
+        },
+      },
+    };
+    manager.scheduleSave(editedOver1_2MB);
+    const flushRes = await manager.flushToCloud({ manual: true });
+    expect(flushRes.ok).toBe(true);
+    expect(manager.getCloudSyncState().status).toBe('cloud-synced');
+  });
+
+  it('auto-heals bloated recursive mig_* duplicates on login and persists cleaned state', async () => {
+    const bloatedState: AtollState = {
+      currentSubcanvasId: null,
+      nodes: {
+        'keep-root': {
+          id: 'keep-root',
+          type: 'memo',
+          x: 0,
+          y: 0,
+          width: 260,
+          height: 140,
+          title: 'Keep Root',
+        },
+        'portal-mig_live_1111': {
+          id: 'portal-mig_live_1111',
+          type: 'memo',
+          x: 400,
+          y: 0,
+          width: 280,
+          height: 148,
+          title: '📦 Active Portal',
+          metadata: {
+            isImportedPortal: true,
+            childSubcanvasId: 'subcanvas-mig_live_1111-root',
+          },
+        },
+        'mig_live_1111_mig_old_0000_dup': {
+          id: 'mig_live_1111_mig_old_0000_dup',
+          type: 'memo',
+          x: 0,
+          y: 0,
+          width: 260,
+          height: 140,
+          title: 'Nested Duplicate',
+          subcanvasId: 'mig_live_1111_subcanvas-mig_old_0000-root',
+        },
+      },
+      edges: {},
+      stacks: {},
+      vault: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+      subcanvases: {
+        'subcanvas-mig_live_1111-root': {
+          id: 'subcanvas-mig_live_1111-root',
+          parentSubcanvasId: null,
+          title: 'Active Portal',
+          nodeIds: [],
+        },
+        'mig_live_1111_subcanvas-mig_old_0000-root': {
+          id: 'mig_live_1111_subcanvas-mig_old_0000-root',
+          parentSubcanvasId: 'subcanvas-mig_live_1111-root',
+          title: 'Nested Old',
+          nodeIds: ['mig_live_1111_mig_old_0000_dup'],
+        },
+      },
+    };
+
+    cloudAdapter.docs['u1'] = {
+      schemaVersion: 1,
+      revision: 10,
+      updatedAt: Date.now(),
+      lastUpdatedByDeviceId: 'other-tab',
+      contentHash: computeContentHash(bloatedState),
+      state: bloatedState,
+    };
+
+    const manager = createManager();
+    let appState = bloatedState;
+    const outcome = await manager.handleUserAuthenticated('u1', {
+      getCurrentState: () => appState,
+      applyState: (s) => {
+        appState = s;
+      },
+    });
+
+    expect(outcome.kind).toBe('cloud-loaded');
+    if (outcome.kind === 'cloud-loaded') {
+      expect(outcome.cleanedDuplicates).toEqual({
+        removedNodes: 1,
+        removedSubcanvases: 1,
+      });
+    }
+    expect(cloudAdapter.saveCalls).toBe(1);
+    expect(cloudAdapter.docs['u1'].revision).toBe(11);
+    expect(appState.nodes['mig_live_1111_mig_old_0000_dup']).toBeUndefined();
+    expect(appState.nodes['keep-root']).toBeDefined();
+  });
+
+  it('deduplicates concurrent handleUserAuthenticated calls for the same uid', async () => {
+    const cloudState = makeState('ConcurrentAuth');
+    let resolveLoad!: (doc: CloudWorkspaceDoc | null) => void;
+    const loadSpy = vi.spyOn(cloudAdapter, 'loadWorkspace').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve;
+        })
+    );
+
+    const manager = createManager();
+    let appState = cloudState;
+    const hooks = {
+      getCurrentState: () => appState,
+      applyState: (s: AtollState) => {
+        appState = s;
+      },
+    };
+
+    const p1 = manager.handleUserAuthenticated('u1', hooks);
+    const p2 = manager.handleUserAuthenticated('u1', hooks);
+    expect(loadSpy).toHaveBeenCalledTimes(1);
+
+    resolveLoad({
+      schemaVersion: 1,
+      revision: 3,
+      updatedAt: Date.now(),
+      lastUpdatedByDeviceId: 'pc',
+      contentHash: computeContentHash(cloudState),
+      state: cloudState,
+    });
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1).toEqual(r2);
+    expect(r1.kind).toBe('cloud-loaded');
+  });
 });

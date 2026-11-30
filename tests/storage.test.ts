@@ -336,5 +336,111 @@ describe('Storage & Persistence Engine', () => {
       expect(Object.keys(resetState.subcanvases || {})).toHaveLength(0);
       expect(resetState.currentSubcanvasId).toBeNull();
     });
+
+    it('removeNode cascade-deletes isolated imported portal subtree while preserving regular node subcanvases', () => {
+      const store = new AtollStore();
+      store.hydrate({
+        currentSubcanvasId: null,
+        nodes: {
+          'portal-mig_test_1111': {
+            id: 'portal-mig_test_1111',
+            type: 'memo',
+            x: 100,
+            y: 100,
+            width: 280,
+            height: 148,
+            title: '📦 가져온 생각 조각',
+            metadata: {
+              isImportedPortal: true,
+              childSubcanvasId: 'subcanvas-mig_test_1111-root',
+            },
+          },
+          'mig_test_1111_child': {
+            id: 'mig_test_1111_child',
+            type: 'memo',
+            x: 50,
+            y: 50,
+            width: 260,
+            height: 140,
+            title: 'Isolated Child',
+            content: 'Keep for symlink',
+            subcanvasId: 'subcanvas-mig_test_1111-root',
+          },
+          'external-link': {
+            id: 'external-link',
+            type: 'memo',
+            x: 300,
+            y: 100,
+            width: 260,
+            height: 140,
+            title: 'Old Link Title',
+            isSymbolicLink: true,
+            symbolicTargetId: 'mig_test_1111_child',
+          },
+          'regular-parent': {
+            id: 'regular-parent',
+            type: 'memo',
+            x: 0,
+            y: 0,
+            width: 260,
+            height: 140,
+            title: 'Regular Block',
+            metadata: { childSubcanvasId: 'regular-sub' },
+          },
+          'regular-sub-child': {
+            id: 'regular-sub-child',
+            type: 'memo',
+            x: 10,
+            y: 10,
+            width: 260,
+            height: 140,
+            title: 'Regular Sub Child',
+            subcanvasId: 'regular-sub',
+          },
+        },
+        edges: {
+          'portal-edge': {
+            id: 'portal-edge',
+            sourceNodeId: 'mig_test_1111_child',
+            targetNodeId: 'mig_test_1111_child',
+            subcanvasId: 'subcanvas-mig_test_1111-root',
+          },
+        },
+        stacks: {},
+        vault: [],
+        viewport: { x: 0, y: 0, zoom: 1 },
+        subcanvases: {
+          'subcanvas-mig_test_1111-root': {
+            id: 'subcanvas-mig_test_1111-root',
+            parentSubcanvasId: null,
+            title: '가져온 생각 조각',
+            nodeIds: ['mig_test_1111_child'],
+          },
+          'regular-sub': {
+            id: 'regular-sub',
+            parentSubcanvasId: null,
+            title: 'Regular Sub',
+            nodeIds: ['regular-sub-child'],
+          },
+        },
+      });
+
+      // Deleting regular parent leaves its subcanvas and child intact
+      store.removeNode('regular-parent');
+      expect(store.getState().nodes['regular-parent']).toBeUndefined();
+      expect(store.getState().subcanvases?.['regular-sub']).toBeDefined();
+      expect(store.getState().nodes['regular-sub-child']).toBeDefined();
+
+      // Deleting imported portal cascade-deletes its isolated subtree and promotes external symlink
+      store.removeNode('portal-mig_test_1111');
+      const finalState = store.getState();
+      expect(finalState.nodes['portal-mig_test_1111']).toBeUndefined();
+      expect(finalState.nodes['mig_test_1111_child']).toBeUndefined();
+      expect(finalState.subcanvases?.['subcanvas-mig_test_1111-root']).toBeUndefined();
+      expect(finalState.edges['portal-edge']).toBeUndefined();
+      expect(finalState.nodes['external-link'].isSymbolicLink).toBe(false);
+      expect(finalState.nodes['external-link'].title).toBe('Isolated Child');
+      expect(finalState.nodes['external-link'].content).toBe('Keep for symlink');
+    });
   });
 });

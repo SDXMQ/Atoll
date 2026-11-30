@@ -135,8 +135,13 @@ function ensureAuthSubscription(): void {
             toast.info('오프라인 변경사항과 클라우드 최신 내용을 자동으로 합쳤습니다.');
           } else if (outcome.kind === 'guest-merge-oversize') {
             toast.warning(
-              '문서 용량 한도(900KB)를 초과해 자동 병합 대신 로컬 작업물을 JSON 파일로 백업 다운로드했습니다.',
+              '작업 공간 최대 용량을 초과해 자동 병합을 건너뛰었습니다. 기존 클라우드 작업 공간을 불러옵니다.',
               { duration: 9000 }
+            );
+          } else if (outcome.kind === 'cloud-loaded' && outcome.cleanedDuplicates) {
+            toast.info(
+              `중복 복제된 생각 조각(${outcome.cleanedDuplicates.removedNodes}개 블럭)을 자동으로 정리했습니다.`,
+              { duration: 7000 }
             );
           } else if (outcome.kind === 'boot-recovered') {
             toast.success('미전송 로컬 작업물을 클라우드에 안전하게 복구 저장했습니다.');

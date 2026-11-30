@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { mergeGuestIntoCloudPortal } from '../src/storage/portalMerger';
+import {
+  deduplicateRecursivePortals,
+  mergeGuestIntoCloudPortal,
+} from '../src/storage/portalMerger';
 import { MAX_SAFE_DOC_BYTES } from '../src/storage/contentHash';
 import { AtollState } from '../src/state/types';
 
@@ -198,7 +201,7 @@ describe('portalMerger - pre-login guest workspace portal isolation', () => {
     expect(mergedState.vault[0].id).not.toBe('v-1');
   });
 
-  it('returns oversize status when merged payload exceeds 900KB guardrail', () => {
+  it('supports payloads >900KB via server-side sharding while enforcing explicit maxBytes limits', () => {
     const cloud = makeCloudWorkspace();
     const hugeGuest: AtollState = {
       currentSubcanvasId: null,
@@ -221,11 +224,260 @@ describe('portalMerger - pre-login guest workspace portal isolation', () => {
       subcanvases: {},
     };
 
-    const res = mergeGuestIntoCloudPortal(cloud, hugeGuest);
-    expect(res.status).toBe('oversize');
-    if (res.status !== 'oversize') return;
-    expect(res.estimatedBytes).toBeGreaterThan(MAX_SAFE_DOC_BYTES);
-    expect(res.cloudState).toBe(cloud);
-    expect(res.backupJson).toContain('Huge Node');
+    const mergedRes = mergeGuestIntoCloudPortal(cloud, hugeGuest);
+    expect(mergedRes.status).toBe('merged');
+    if (mergedRes.status !== 'merged') return;
+    expect(mergedRes.estimatedBytes).toBeGreaterThan(MAX_SAFE_DOC_BYTES);
+
+    const limitedRes = mergeGuestIntoCloudPortal(cloud, hugeGuest, {
+      maxBytes: MAX_SAFE_DOC_BYTES,
+    });
+    expect(limitedRes.status).toBe('oversize');
+    if (limitedRes.status !== 'oversize') return;
+    expect(limitedRes.estimatedBytes).toBeGreaterThan(MAX_SAFE_DOC_BYTES);
+    expect(limitedRes.cloudState).toBe(cloud);
+    expect(limitedRes.backupJson).toContain('Huge Node');
+  });
+
+  it('returns no-diff when guestState matches cloudState or only contains already-synced cloud/portal items', () => {
+    const cloud: AtollState = {
+      ...makeCloudWorkspace(),
+      nodes: {
+        ...makeCloudWorkspace().nodes,
+        'portal-mig_abc1_1111': {
+          id: 'portal-mig_abc1_1111',
+          type: 'memo',
+          x: 800,
+          y: 80,
+          width: 280,
+          height: 148,
+          title: '📦 가져온 생각 조각',
+          metadata: {
+            isImportedPortal: true,
+            childSubcanvasId: 'subcanvas-mig_abc1_1111-root',
+          },
+        },
+        'mig_abc1_1111_n1': {
+          id: 'mig_abc1_1111_n1',
+          type: 'memo',
+          x: 100,
+          y: 100,
+          width: 260,
+          height: 140,
+          title: 'Old Imported Note',
+          subcanvasId: 'subcanvas-mig_abc1_1111-root',
+        },
+      },
+      subcanvases: {
+        'subcanvas-mig_abc1_1111-root': {
+          id: 'subcanvas-mig_abc1_1111-root',
+          parentSubcanvasId: null,
+          title: '가져온 생각 조각',
+          nodeIds: ['mig_abc1_1111_n1'],
+        },
+      },
+    };
+
+    // Exact same state (only viewport differs) -> no-diff
+    const sameContentGuest: AtollState = {
+      ...cloud,
+      viewport: { x: 999, y: -400, zoom: 1.5 },
+    };
+    expect(mergeGuestIntoCloudPortal(cloud, sameContentGuest).status).toBe('no-diff');
+
+    // Guest has cloud nodes + portal + only ONE genuinely new note -> imports ONLY the new note!
+    const partialNewGuest: AtollState = {
+      ...cloud,
+      nodes: {
+        ...cloud.nodes,
+        'brand-new-guest-note': {
+          id: 'brand-new-guest-note',
+          type: 'memo',
+          x: 20,
+          y: 20,
+          width: 260,
+          height: 140,
+          title: 'Only New Note',
+          content: 'Created offline',
+        },
+      },
+    };
+    const mergedPartial = mergeGuestIntoCloudPortal(cloud, partialNewGuest);
+    expect(mergedPartial.status).toBe('merged');
+    if (mergedPartial.status !== 'merged') return;
+    expect(mergedPartial.importedNodeCount).toBe(1);
+    const importedNotes = Object.values(mergedPartial.mergedState.nodes).filter(
+      (n) => n.subcanvasId === mergedPartial.containerSubcanvasId
+    );
+    expect(importedNotes).toHaveLength(1);
+    expect(importedNotes[0].title).toBe('Only New Note');
+  });
+
+  it('deduplicateRecursivePortals cleans nested mig_* clones and orphaned portal subcanvases while preserving active portals, regular subcanvases, and external symlinks', () => {
+    const bloatedState: AtollState = {
+      currentSubcanvasId: 'user-sub',
+      nodes: {
+        'root-note': {
+          id: 'root-note',
+          type: 'memo',
+          x: 0,
+          y: 0,
+          width: 260,
+          height: 140,
+          title: 'Root Note',
+          metadata: { childSubcanvasId: 'user-sub' },
+        },
+        'user-sub-note': {
+          id: 'user-sub-note',
+          type: 'memo',
+          x: 50,
+          y: 50,
+          width: 260,
+          height: 140,
+          title: 'User Sub Note',
+          subcanvasId: 'user-sub',
+        },
+        'portal-mig_live_1111': {
+          id: 'portal-mig_live_1111',
+          type: 'memo',
+          x: 400,
+          y: 0,
+          width: 280,
+          height: 148,
+          title: '📦 Active Portal',
+          metadata: {
+            isImportedPortal: true,
+            childSubcanvasId: 'subcanvas-mig_live_1111-root',
+          },
+        },
+        'mig_live_1111_block-1': {
+          id: 'mig_live_1111_block-1',
+          type: 'memo',
+          x: 10,
+          y: 10,
+          width: 260,
+          height: 140,
+          title: 'Live Portal Child',
+          subcanvasId: 'subcanvas-mig_live_1111-root',
+        },
+        // Recursive nested clone (depth 2) inside active portal -> must be removed
+        'mig_live_1111_portal-mig_old_0000': {
+          id: 'mig_live_1111_portal-mig_old_0000',
+          type: 'memo',
+          x: 300,
+          y: 10,
+          width: 280,
+          height: 148,
+          title: '📦 Nested Old Portal',
+          subcanvasId: 'subcanvas-mig_live_1111-root',
+          metadata: {
+            isImportedPortal: true,
+            childSubcanvasId: 'mig_live_1111_subcanvas-mig_old_0000-root',
+          },
+        },
+        'mig_live_1111_mig_old_0000_block-x': {
+          id: 'mig_live_1111_mig_old_0000_block-x',
+          type: 'memo',
+          x: 0,
+          y: 0,
+          width: 260,
+          height: 140,
+          title: 'Deep Clone',
+          content: 'Deep content',
+          subcanvasId: 'mig_live_1111_subcanvas-mig_old_0000-root',
+        },
+        // Orphaned node inside deleted portal subcanvas
+        'mig_deleted_9999_orphan': {
+          id: 'mig_deleted_9999_orphan',
+          type: 'memo',
+          x: 0,
+          y: 0,
+          width: 260,
+          height: 140,
+          title: 'Orphaned Target',
+          content: 'Preserved for symlink',
+          subcanvasId: 'subcanvas-mig_deleted_9999-root',
+        },
+        // Surviving external symlink pointing to orphaned target -> must promote
+        'external-symlink': {
+          id: 'external-symlink',
+          type: 'memo',
+          x: 100,
+          y: 200,
+          width: 260,
+          height: 140,
+          title: 'Stale title',
+          isSymbolicLink: true,
+          symbolicTargetId: 'mig_deleted_9999_orphan',
+          subcanvasId: 'user-sub',
+        },
+      },
+      edges: {
+        'edge-deep': {
+          id: 'edge-deep',
+          sourceNodeId: 'mig_live_1111_block-1',
+          targetNodeId: 'mig_live_1111_portal-mig_old_0000',
+          subcanvasId: 'subcanvas-mig_live_1111-root',
+        },
+      },
+      stacks: {},
+      vault: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+      subcanvases: {
+        'user-sub': {
+          id: 'user-sub',
+          parentSubcanvasId: null,
+          title: 'User Regular Subcanvas',
+          nodeIds: ['user-sub-note', 'external-symlink'],
+        },
+        'subcanvas-mig_live_1111-root': {
+          id: 'subcanvas-mig_live_1111-root',
+          parentSubcanvasId: null,
+          title: 'Active Portal',
+          nodeIds: ['mig_live_1111_block-1', 'mig_live_1111_portal-mig_old_0000'],
+        },
+        'mig_live_1111_subcanvas-mig_old_0000-root': {
+          id: 'mig_live_1111_subcanvas-mig_old_0000-root',
+          parentSubcanvasId: 'subcanvas-mig_live_1111-root',
+          title: 'Nested Old Portal',
+          nodeIds: ['mig_live_1111_mig_old_0000_block-x'],
+        },
+        'subcanvas-mig_deleted_9999-root': {
+          id: 'subcanvas-mig_deleted_9999-root',
+          parentSubcanvasId: null,
+          title: 'Deleted Root Portal',
+          nodeIds: ['mig_deleted_9999_orphan'],
+        },
+      },
+    };
+
+    const res = deduplicateRecursivePortals(bloatedState);
+    expect(res.changed).toBe(true);
+    expect(res.removedNodes).toBe(3);
+    expect(res.removedSubcanvases).toBe(2);
+
+    const { cleanedState } = res;
+    expect(cleanedState.nodes['root-note']).toBeDefined();
+    expect(cleanedState.nodes['user-sub-note']).toBeDefined();
+    expect(cleanedState.nodes['portal-mig_live_1111']).toBeDefined();
+    expect(cleanedState.nodes['mig_live_1111_block-1']).toBeDefined();
+    expect(cleanedState.nodes['mig_live_1111_portal-mig_old_0000']).toBeUndefined();
+    expect(cleanedState.nodes['mig_live_1111_mig_old_0000_block-x']).toBeUndefined();
+    expect(cleanedState.nodes['mig_deleted_9999_orphan']).toBeUndefined();
+
+    expect(cleanedState.subcanvases?.['user-sub']).toBeDefined();
+    expect(cleanedState.subcanvases?.['subcanvas-mig_live_1111-root']?.nodeIds).toEqual([
+      'mig_live_1111_block-1',
+    ]);
+    expect(cleanedState.subcanvases?.['mig_live_1111_subcanvas-mig_old_0000-root']).toBeUndefined();
+    expect(cleanedState.subcanvases?.['subcanvas-mig_deleted_9999-root']).toBeUndefined();
+    expect(cleanedState.edges['edge-deep']).toBeUndefined();
+
+    // External symlink promoted with orphaned target's title/content
+    const promoted = cleanedState.nodes['external-symlink'];
+    expect(promoted.isSymbolicLink).toBe(false);
+    expect(promoted.symbolicTargetId).toBeUndefined();
+    expect(promoted.title).toBe('Orphaned Target');
+    expect(promoted.content).toBe('Preserved for symlink');
   });
 });

@@ -108,26 +108,75 @@ export class AtollStore {
    * Cleans up stack membership and repacks remaining tiers if necessary.
    */
   removeNode(nodeId: string): void {
-    if (!this.state.nodes[nodeId]) {
+    const targetNode = this.state.nodes[nodeId];
+    if (!targetNode) {
       return; // Safe no-op for non-existent node
     }
     this.pushHistory();
 
-    const nextNodes = { ...this.state.nodes };
-    const targetNode = nextNodes[nodeId];
-    delete nextNodes[nodeId];
+    const portalSubIdsToRemove = new Set<string>();
+    const removedNodeIds = new Set<string>([nodeId]);
 
-    // Promote orphan symbolic links targeting the deleted node into independent nodes
+    const portalRootSubId =
+      !targetNode.isSymbolicLink &&
+      targetNode.metadata?.isImportedPortal === true &&
+      typeof targetNode.metadata?.childSubcanvasId === 'string'
+        ? targetNode.metadata.childSubcanvasId
+        : null;
+
+    if (portalRootSubId && this.state.subcanvases?.[portalRootSubId]) {
+      portalSubIdsToRemove.add(portalRootSubId);
+      let added = true;
+      while (added) {
+        added = false;
+        for (const [subId, sub] of Object.entries(this.state.subcanvases)) {
+          if (
+            !portalSubIdsToRemove.has(subId) &&
+            sub.parentSubcanvasId &&
+            portalSubIdsToRemove.has(sub.parentSubcanvasId)
+          ) {
+            portalSubIdsToRemove.add(subId);
+            added = true;
+          }
+        }
+      }
+
+      for (const [id, node] of Object.entries(this.state.nodes)) {
+        if (node.subcanvasId && portalSubIdsToRemove.has(node.subcanvasId)) {
+          removedNodeIds.add(id);
+        }
+      }
+    }
+
+    const nextNodes = { ...this.state.nodes };
+    for (const removedId of removedNodeIds) {
+      delete nextNodes[removedId];
+    }
+
+    // Promote orphan symbolic links targeting deleted node(s) into independent nodes
     for (const [id, node] of Object.entries(nextNodes)) {
-      if (node.isSymbolicLink && node.symbolicTargetId === nodeId) {
+      if (
+        node.isSymbolicLink &&
+        node.symbolicTargetId &&
+        removedNodeIds.has(node.symbolicTargetId)
+      ) {
+        const deletedTarget = this.state.nodes[node.symbolicTargetId];
+        const mergedMetadata =
+          deletedTarget?.metadata || node.metadata
+            ? { ...(node.metadata || {}), ...(deletedTarget?.metadata || {}) }
+            : node.metadata;
+        if (
+          mergedMetadata &&
+          typeof mergedMetadata.childSubcanvasId === 'string' &&
+          portalSubIdsToRemove.has(mergedMetadata.childSubcanvasId)
+        ) {
+          delete mergedMetadata.childSubcanvasId;
+        }
         nextNodes[id] = {
           ...node,
-          title: targetNode?.title !== undefined ? targetNode.title : node.title,
-          content: targetNode?.content !== undefined ? targetNode.content : node.content,
-          metadata:
-            targetNode?.metadata || node.metadata
-              ? { ...(node.metadata || {}), ...(targetNode?.metadata || {}) }
-              : node.metadata,
+          title: deletedTarget?.title !== undefined ? deletedTarget.title : node.title,
+          content: deletedTarget?.content !== undefined ? deletedTarget.content : node.content,
+          metadata: mergedMetadata,
           isSymbolicLink: false,
           symbolicTargetId: undefined,
         };
@@ -138,20 +187,28 @@ export class AtollStore {
     // 1. Cascading edge cleanup
     const nextEdges: Record<string, AtollEdge> = {};
     for (const [id, edge] of Object.entries(this.state.edges)) {
-      const isSource = edge.sourceNodeId === nodeId || edge.fromNodeId === nodeId;
-      const isTarget = edge.targetNodeId === nodeId || edge.toNodeId === nodeId;
-      if (!isSource && !isTarget) {
+      const sourceId = edge.sourceNodeId || edge.fromNodeId;
+      const targetId = edge.targetNodeId || edge.toNodeId;
+      const isInRemovedSub = Boolean(edge.subcanvasId && portalSubIdsToRemove.has(edge.subcanvasId));
+      const isSource = Boolean(sourceId && removedNodeIds.has(sourceId));
+      const isTarget = Boolean(targetId && removedNodeIds.has(targetId));
+      if (!isInRemovedSub && !isSource && !isTarget) {
         nextEdges[id] = edge;
       }
     }
     this.state.edges = nextEdges;
 
     // 2. Stack cleanup & repack
-    if (targetNode?.stackId || Object.values(this.state.stacks).some((s) => s.nodeIds.includes(nodeId))) {
+    const hasAffectedStack =
+      Boolean(targetNode.stackId) ||
+      Object.values(this.state.stacks).some((s) =>
+        s.nodeIds.some((id) => removedNodeIds.has(id))
+      );
+    if (hasAffectedStack) {
       const nextStacks = { ...this.state.stacks };
       for (const [stkId, stk] of Object.entries(nextStacks)) {
-        if (stk.nodeIds.includes(nodeId)) {
-          const remainingIds = stk.nodeIds.filter((id) => id !== nodeId);
+        if (stk.nodeIds.some((id) => removedNodeIds.has(id))) {
+          const remainingIds = stk.nodeIds.filter((id) => !removedNodeIds.has(id));
           if (remainingIds.length <= 1) {
             delete nextStacks[stkId];
             if (remainingIds.length === 1 && this.state.nodes[remainingIds[0]]) {
@@ -183,19 +240,30 @@ export class AtollStore {
       this.state.stacks = nextStacks;
     }
 
-    // 3. Subcanvas nodeIds cleanup
+    // 3. Subcanvas cleanup (remove isolated portal subtrees and prune deleted nodeIds)
     if (this.state.subcanvases) {
-      for (const [subId, sub] of Object.entries(this.state.subcanvases)) {
-        if (sub.nodeIds.includes(nodeId)) {
-          this.state.subcanvases = {
-            ...this.state.subcanvases,
-            [subId]: {
-              ...sub,
-              nodeIds: sub.nodeIds.filter((id) => id !== nodeId),
-            },
+      let subsChanged = portalSubIdsToRemove.size > 0;
+      const nextSubcanvases = { ...this.state.subcanvases };
+      for (const subId of portalSubIdsToRemove) {
+        delete nextSubcanvases[subId];
+        this.subcanvasParentMap.delete(subId);
+      }
+      for (const [subId, sub] of Object.entries(nextSubcanvases)) {
+        if (sub.nodeIds.some((id) => removedNodeIds.has(id))) {
+          nextSubcanvases[subId] = {
+            ...sub,
+            nodeIds: sub.nodeIds.filter((id) => !removedNodeIds.has(id)),
           };
+          subsChanged = true;
         }
       }
+      if (subsChanged) {
+        this.state.subcanvases = nextSubcanvases;
+      }
+    }
+
+    if (this.state.currentSubcanvasId && portalSubIdsToRemove.has(this.state.currentSubcanvasId)) {
+      this.state.currentSubcanvasId = null;
     }
 
     this.notify();

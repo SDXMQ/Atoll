@@ -4,6 +4,7 @@ import {
   computeContentHash,
   isNodeContentEqual,
   sanitizeForFirestore,
+  splitUtf8SafeChunks,
 } from '../src/storage/contentHash';
 import {
   buildFirestoreDocumentUrl,
@@ -242,5 +243,26 @@ describe('contentHash, sanitization & Firestore REST keepalive', () => {
 
     expect(largeOk).toBe(false);
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('splitUtf8SafeChunks splits ASCII, Korean, and 4-byte emoji without breaking UTF-8 byte limits or surrogate pairs', () => {
+    expect(splitUtf8SafeChunks('', 10)).toEqual(['']);
+    expect(() => splitUtf8SafeChunks('abc', 3)).toThrow(RangeError);
+
+    const mixed = 'A한글🚀B가나다🌊C';
+    const chunks = splitUtf8SafeChunks(mixed, 6);
+    const encoder = new TextEncoder();
+
+    for (const chunk of chunks) {
+      expect(encoder.encode(chunk).length).toBeLessThanOrEqual(6);
+      // Verify no lone surrogates were created
+      expect(chunk).toBe(new TextDecoder().decode(encoder.encode(chunk)));
+    }
+    expect(chunks.join('')).toBe(mixed);
+
+    // Exact 4-byte boundary split with 4-byte emojis
+    const emojiStream = '🚀🌊✨🔥';
+    const emojiChunks = splitUtf8SafeChunks(emojiStream, 4);
+    expect(emojiChunks).toEqual(['🚀', '🌊', '✨', '🔥']);
   });
 });
