@@ -718,7 +718,7 @@ export function AtollCanvas({
                 zIndex: 99999,
                 pointerEvents: 'none',
               }}
-              className="rounded-[4px] border-2 border-dashed border-[var(--accent-ink)] bg-[var(--accent-soft)] shadow-md select-none pointer-events-none transition-opacity duration-75"
+              className="rounded-[3px] border-2 border-dashed border-[var(--snap-border)] bg-[var(--snap-fill)] shadow-sm select-none pointer-events-none transition-opacity duration-75"
             />
           )}
         </ViewportPortal>
@@ -752,7 +752,7 @@ export function AtollCanvas({
                 nodeStrokeWidth={2}
                 nodeColor={(n: any) => {
                   const type = n.data?.type;
-                  if (type === 'code') return prefersDarkMode ? '#60A5FA' : '#0A58CA';
+                  if (type === 'code') return prefersDarkMode ? '#CBD5E1' : '#526D82';
                   if (type === 'image') return prefersDarkMode ? '#2DD4BF' : '#0F766E';
                   if (type === 'video') return prefersDarkMode ? '#FBBF24' : '#B45309';
                   if (type === 'pdf') return prefersDarkMode ? '#C084FC' : '#7C3AED';
