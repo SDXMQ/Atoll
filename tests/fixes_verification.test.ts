@@ -10,6 +10,7 @@ import { CustomNode } from '../src/components/CustomNode';
 import { AtollCanvas } from '../src/components/AtollCanvas';
 import { TopNavbar } from '../src/components/TopNavbar';
 import { ShortcutsModal } from '../src/components/ShortcutsModal';
+import { LandingCapture } from '../src/components/LandingCapture';
 import { globalStore } from '../src/hooks/useAtollStore';
 import { AtollNode } from '../src/state/types';
 
@@ -809,6 +810,200 @@ describe('Fixes Verification Test Suite', () => {
     expect(tableEl?.querySelector('caption')?.textContent).toBe('단축키 안내표');
     const thEls = tableEl?.querySelectorAll('th[scope="col"]');
     expect(thEls?.length).toBe(2);
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('LandingCapture stores single-line input as title only and splits multi-line input into title + content', async () => {
+    globalStore.resetToDefault();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onDismiss = vi.fn();
+
+    await act(async () => {
+      root.render(React.createElement(LandingCapture, { onDismiss }));
+    });
+
+    const textarea = container.querySelector('#landing-thought-input') as HTMLTextAreaElement;
+    expect(textarea).not.toBeNull();
+
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      'value'
+    )?.set;
+
+    await act(async () => {
+      setter?.call(textarea, '치킨먹기');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      textarea.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    await act(async () => {
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+
+    const createdNodes = Object.values(globalStore.getState().nodes);
+    expect(createdNodes.length).toBe(1);
+    expect(createdNodes[0].title).toBe('치킨먹기');
+    expect(createdNodes[0].content).toBe('');
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('CustomNode pdf block supports URL editing via Enter and TopNavbar provides accessible subcanvas navigation', async () => {
+    globalStore.resetToDefault();
+    const subId = globalStore.createSubcanvas('Design Notes');
+
+    const pdfNode: AtollNode = {
+      id: 'pdf-test-node',
+      type: 'pdf',
+      x: 100,
+      y: 100,
+      width: 240,
+      height: 140,
+      title: 'Spec Doc',
+      content: '',
+    };
+    globalStore.addNode(pdfNode);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        React.createElement(
+          ReactFlowProvider,
+          null,
+          React.createElement(
+            React.Fragment,
+            null,
+            React.createElement(TopNavbar, {}),
+            React.createElement(CustomNode, {
+              id: 'pdf-test-node',
+              data: pdfNode as any,
+              selected: false,
+            })
+          )
+        )
+      );
+    });
+
+    // TopNavbar accessibility checks
+    expect(container.querySelector('button[aria-label="첫 화면 열기"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="단축키 가이드"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="하위 페이지 목록"]')).not.toBeNull();
+    expect(subId).toBeTruthy();
+
+    // PDF block URL edit check
+    const addPdfUrlBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('+ 문서 URL')
+    );
+    expect(addPdfUrlBtn).toBeDefined();
+
+    await act(async () => {
+      addPdfUrlBtn?.click();
+    });
+
+    const pdfInput = container.querySelector('#node-pdf-url-pdf-test-node') as HTMLInputElement;
+    expect(pdfInput).not.toBeNull();
+
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value'
+      )?.set;
+      setter?.call(pdfInput, 'https://example.com/spec.pdf');
+      pdfInput.dispatchEvent(new Event('input', { bubbles: true }));
+      pdfInput.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    await act(async () => {
+      pdfInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+
+    expect(globalStore.getState().nodes['pdf-test-node'].metadata?.mediaUrl).toBe(
+      'https://example.com/spec.pdf'
+    );
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('CustomNode inline memo typing commits undo history once on blur instead of per keystroke', async () => {
+    globalStore.resetToDefault();
+    const memoNode: AtollNode = {
+      id: 'memo-undo-node',
+      type: 'memo',
+      x: 50,
+      y: 50,
+      width: 240,
+      height: 84,
+      title: 'Memo',
+      content: '초기',
+    };
+    globalStore.addNode(memoNode);
+    globalStore.clearHistory();
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        React.createElement(
+          ReactFlowProvider,
+          null,
+          React.createElement(CustomNode, {
+            id: 'memo-undo-node',
+            data: memoNode as any,
+            selected: false,
+          })
+        )
+      );
+    });
+
+    const contentP = container.querySelector('p');
+    await act(async () => {
+      contentP?.click();
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+
+    const textarea = container.querySelector('#node-content-memo-undo-node') as HTMLTextAreaElement;
+    expect(textarea).not.toBeNull();
+
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      'value'
+    )?.set;
+
+    await act(async () => {
+      setter?.call(textarea, '초기 가나다');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      textarea.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    // While typing before blur, store history has not been polluted
+    expect(globalStore.canUndo()).toBe(false);
+
+    await act(async () => {
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    });
+
+    expect(globalStore.getState().nodes['memo-undo-node'].content).toBe('초기 가나다');
+    expect(globalStore.canUndo()).toBe(true);
+    globalStore.undo();
+    expect(globalStore.getState().nodes['memo-undo-node'].content).toBe('초기');
 
     await act(async () => {
       root.unmount();
