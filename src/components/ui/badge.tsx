@@ -7,12 +7,12 @@ export const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: 'border-[#DDE6ED] bg-[#DDE6ED]/70 text-[#27374D]',
-        cyan: 'border-[#526D82]/30 bg-[#526D82]/10 text-[#526D82] font-semibold',
-        purple: 'border-[#9DB2BF]/50 bg-[#9DB2BF]/20 text-[#27374D] font-medium',
-        amber: 'border-amber-500/30 bg-amber-500/10 text-amber-800',
-        destructive: 'border-rose-500/30 bg-rose-500/10 text-rose-700',
-        outline: 'border-[#9DB2BF]/60 text-[#526D82] bg-white',
+        default: 'border-[var(--border-subtle)] bg-[var(--surface-chip)] text-[var(--ink-primary)]',
+        cyan: 'border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--accent-ink)] font-semibold',
+        purple: 'border-[var(--border-strong)] bg-[var(--surface-chip)] text-[var(--ink-primary)] font-medium',
+        amber: 'border-[var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning-ink)]',
+        destructive: 'border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-ink)]',
+        outline: 'border-[var(--border-strong)] text-[var(--ink-secondary)] bg-[var(--surface-elevated)]',
       },
     },
     defaultVariants: {

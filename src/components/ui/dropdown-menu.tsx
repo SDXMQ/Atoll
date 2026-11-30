@@ -18,7 +18,7 @@ export const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 min-w-[8.5rem] overflow-hidden rounded-[4px] border border-[#DDE6ED] bg-white p-1 text-[#27374D] shadow-xl animate-in fade-in-80 select-none',
+        'z-[550] min-w-[9.5rem] overflow-hidden rounded-[6px] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-1 text-[var(--ink-primary)] shadow-xl animate-in fade-in-80 select-none',
         className
       )}
       {...props}
@@ -36,7 +36,7 @@ export const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex cursor-pointer select-none items-center gap-2 rounded-[2px] px-2.5 py-1.5 text-xs font-medium outline-none transition-colors focus:bg-[#DDE6ED]/70 focus:text-[#27374D] text-[#526D82] hover:text-[#27374D] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:w-4 [&_svg]:h-4',
+      'relative flex cursor-pointer select-none items-center gap-2 rounded-[4px] px-2.5 py-2 text-xs font-medium outline-none transition-colors focus:bg-[var(--surface-hover)] focus:text-[var(--ink-primary)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:w-4 [&_svg]:h-4',
       inset && 'pl-8',
       className
     )}
@@ -51,7 +51,7 @@ export const DropdownMenuSeparator = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DropdownMenuPrimitive.Separator
     ref={ref}
-    className={cn('-mx-1 my-1 h-px bg-[#DDE6ED]', className)}
+    className={cn('-mx-1 my-1 h-px bg-[var(--border-subtle)]', className)}
     {...props}
   />
 ));
@@ -66,7 +66,7 @@ export const DropdownMenuLabel = React.forwardRef<
   <DropdownMenuPrimitive.Label
     ref={ref}
     className={cn(
-      'px-2 py-1 text-[10px] font-semibold text-[#526D82] uppercase tracking-wider',
+      'px-2 py-1.5 text-[11px] font-semibold text-[var(--ink-secondary)] tracking-wide',
       inset && 'pl-8',
       className
     )}

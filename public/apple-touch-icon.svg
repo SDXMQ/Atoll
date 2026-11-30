@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
+  <defs>
+    <linearGradient id="atoll-bg" x1="0" y1="0" x2="180" y2="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#27374D" />
+      <stop offset="100%" stop-color="#1E293B" />
+    </linearGradient>
+  </defs>
+  <rect width="180" height="180" rx="40" fill="url(#atoll-bg)" />
+  <circle cx="90" cy="90" r="50" stroke="#F8FAFC" stroke-width="11" stroke-linecap="round" stroke-dasharray="54 18" />
+  <circle cx="90" cy="90" r="17" fill="#60A5FA" />
+</svg>

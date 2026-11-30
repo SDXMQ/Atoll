@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   Project Atoll - Global Design Tokens & Typography (src/style.css)
+   Project Atoll - Global Design Tokens, Appearance & Accessibility
    Architecture: React 19 + React Flow Spatial Idea Canvas
    ========================================================================== */
 
@@ -15,38 +15,82 @@
   }
 }
 
+html {
+  color-scheme: light dark;
+}
+
 html, body, #root {
   width: 100%;
   height: 100dvh;
   overflow: hidden;
-  background-color: var(--bg-obsidian);
-  color: var(--text-primary);
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
   font-family: var(--font-sans);
-  font-size: var(--text-base);
   line-height: var(--lh-normal);
-  user-select: none;
-  -webkit-user-select: none;
 }
 
-/* 2. Root Design Tokens
+/* 2. Semantic Design Tokens (Light Default)
    ========================================================================== */
 :root {
-  /* Slate Palette (#27374D, #526D82, #9DB2BF, #DDE6ED) */
+  /* Legacy Slate Aliases */
   --slate-navy: #27374D;
-  --slate-blue: #526D82;
+  --slate-blue: #486276;
   --slate-light: #9DB2BF;
   --slate-pale: #DDE6ED;
   --slate-paper: #FFFFFF;
 
-  /* Surfaces & Backgrounds */
-  --bg-obsidian: #F8FAFC;
-  --bg-obsidian-subtle: #F1F5F9;
-  --bg-obsidian-elevated: #FFFFFF;
+  /* Semantic Surfaces */
+  --surface-canvas: #F8FAFC;
+  --surface-subtle: #F1F5F9;
+  --surface-elevated: #FFFFFF;
+  --surface-chrome: rgba(255, 255, 255, 0.88);
+  --surface-hover: #E2EAF0;
+  --surface-chip: #EBF0F5;
+  --surface-scrim: rgba(39, 55, 77, 0.35);
 
-  --text-primary: #27374D;
-  --text-secondary: #526D82;
-  --text-muted: #526D82;
-  --text-inverse: #FFFFFF;
+  /* Backward-compatible Surface Aliases */
+  --bg-obsidian: var(--surface-canvas);
+  --bg-obsidian-subtle: var(--surface-subtle);
+  --bg-obsidian-elevated: var(--surface-elevated);
+
+  /* Semantic Ink (WCAG AA >= 4.5:1 on surfaces) */
+  --ink-primary: #27374D;
+  --ink-secondary: #486276;
+  --ink-muted: #486276;
+  --ink-inverse: #FFFFFF;
+
+  --text-primary: var(--ink-primary);
+  --text-secondary: var(--ink-secondary);
+  --text-muted: var(--ink-muted);
+  --text-inverse: var(--ink-inverse);
+
+  /* Semantic Borders */
+  --border-subtle: #DDE6ED;
+  --border-strong: #9DB2BF;
+
+  /* Semantic Interactive Accent (Distinct from static text) */
+  --accent-bg: #0A58CA;
+  --accent-hover: #084298;
+  --accent-fg: #FFFFFF;
+  --accent-ink: #0A58CA;
+  --accent-soft: #E7F1FF;
+  --focus-ring: #0A58CA;
+
+  /* Semantic Status Colors (WCAG AA >= 4.5:1) */
+  --danger-ink: #BE123C;
+  --danger-soft: #FFF1F2;
+  --danger-border: #FECDD3;
+  --warning-ink: #92400E;
+  --warning-soft: #FEF3C7;
+  --warning-border: #FCD34D;
+  --info-ink: #0369A1;
+  --info-soft: #E0F2FE;
+
+  /* Canvas & Graph Tokens */
+  --canvas-dot: rgba(72, 98, 118, 0.24);
+  --edge-stroke: #486276;
+  --edge-selected: #0A58CA;
+  --minimap-mask: rgba(248, 250, 252, 0.72);
 
   /* Fonts */
   --font-sans: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui,
@@ -55,11 +99,125 @@ html, body, #root {
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco,
                Consolas, 'Liberation Mono', monospace;
 
-  --text-base: 14px;
   --lh-normal: 1.5;
 }
 
-/* 3. Offline Typography Declarations (@font-face)
+/* 3. Dark Mode Tokens (Automatic OS Appearance)
+   ========================================================================== */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-canvas: #0F172A;
+    --surface-subtle: #1E293B;
+    --surface-elevated: #182234;
+    --surface-chrome: rgba(24, 34, 52, 0.86);
+    --surface-hover: #293548;
+    --surface-chip: #243044;
+    --surface-scrim: rgba(2, 6, 23, 0.72);
+
+    --ink-primary: #F1F5F9;
+    --ink-secondary: #B6C5D6;
+    --ink-muted: #B6C5D6;
+    --ink-inverse: #0F172A;
+
+    --border-subtle: #334155;
+    --border-strong: #64748B;
+
+    --accent-bg: #1D4ED8;
+    --accent-hover: #2563EB;
+    --accent-fg: #FFFFFF;
+    --accent-ink: #60A5FA;
+    --accent-soft: rgba(59, 130, 246, 0.2);
+    --focus-ring: #60A5FA;
+
+    --danger-ink: #FDA4AF;
+    --danger-soft: rgba(244, 63, 94, 0.18);
+    --danger-border: rgba(251, 113, 133, 0.45);
+    --warning-ink: #FCD34D;
+    --warning-soft: rgba(245, 158, 11, 0.18);
+    --warning-border: rgba(251, 191, 36, 0.45);
+    --info-ink: #7DD3FC;
+    --info-soft: rgba(14, 165, 233, 0.2);
+
+    --canvas-dot: rgba(182, 197, 214, 0.22);
+    --edge-stroke: #94A3B8;
+    --edge-selected: #60A5FA;
+    --minimap-mask: rgba(15, 23, 42, 0.72);
+  }
+}
+
+/* 4. Increased Contrast Support (HIG Accessibility & Color)
+   ========================================================================== */
+@media (prefers-contrast: more) {
+  :root {
+    --ink-primary: #0B1320;
+    --ink-secondary: #1E293B;
+    --ink-muted: #1E293B;
+    --border-subtle: #475569;
+    --border-strong: #0F172A;
+    --accent-bg: #084298;
+    --accent-ink: #084298;
+    --focus-ring: #084298;
+  }
+}
+
+@media (prefers-color-scheme: dark) and (prefers-contrast: more) {
+  :root {
+    --surface-canvas: #020617;
+    --surface-subtle: #0F172A;
+    --surface-elevated: #0F172A;
+    --ink-primary: #FFFFFF;
+    --ink-secondary: #E2E8F0;
+    --ink-muted: #E2E8F0;
+    --border-subtle: #94A3B8;
+    --border-strong: #F8FAFC;
+    --accent-ink: #93C5FD;
+    --focus-ring: #93C5FD;
+  }
+}
+
+/* 5. Reduced Transparency & Reduced Motion Support
+   ========================================================================== */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --surface-chrome: var(--surface-elevated);
+  }
+
+  .glass-surface {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: var(--surface-elevated) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 6. Expanded Tap/Pointer Hit Region Utility (HIG Gestures & Pointing devices)
+   Enlarges interactive hit target without distorting compact visual controls.
+   ========================================================================== */
+.hit-target-expand {
+  position: relative;
+}
+
+.hit-target-expand::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+@media (pointer: coarse) {
+  .hit-target-expand::after {
+    inset: -11px;
+  }
+}
+
+/* 7. Offline Typography Declarations (@font-face)
    ========================================================================== */
 @font-face {
   font-family: 'Pretendard';
