@@ -20,8 +20,16 @@ import {
   Share2,
   Unlink,
 } from 'lucide-react';
-import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
-import { useMediaQuery, usePrefersReducedMotion } from '../hooks/useAccessibilityPrefs';
+import {
+  defaultStorageManager,
+  useAtollStore,
+  useAtollStoreInstance,
+} from '../hooks/useAtollStore';
+import {
+  isApplePlatform,
+  useMediaQuery,
+  usePrefersReducedMotion,
+} from '../hooks/useAccessibilityPrefs';
 import { AtollNode, PortPosition } from '../state/types';
 import { areRectsDocked, Rect } from '../math/docking';
 import { isOversizedDataUrl } from '../storage/contentHash';
@@ -79,6 +87,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   const storeInstance = useAtollStoreInstance();
   const isDesktopViewport = useMediaQuery('(min-width: 640px)', true);
   const prefersReducedMotion = usePrefersReducedMotion();
+  const altKeyLabel = useMemo(() => (isApplePlatform() ? '⌥' : 'Alt'), []);
 
   const nodeData = data as unknown as AtollNode;
   const targetNode =
@@ -225,6 +234,16 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   }, [isEditingMedia]);
 
   useEffect(() => {
+    defaultStorageManager.setNodeEditing(
+      id,
+      isEditingTitle || isEditingContent || isEditingMedia
+    );
+    return () => {
+      defaultStorageManager.setNodeEditing(id, false);
+    };
+  }, [id, isEditingTitle, isEditingContent, isEditingMedia]);
+
+  useEffect(() => {
     return () => {
       if (clickTimerRef.current) {
         clearTimeout(clickTimerRef.current);
@@ -233,19 +252,23 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   }, []);
 
   const syncAcrossSymbolicLinks = (updater: (node: AtollNode) => AtollNode) => {
-    const rootTargetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
-
     storeInstance.batch(() => {
+      const latestNodes = storeInstance.getState().nodes;
+      const currentSelf = latestNodes[id] ?? nodeData;
+      const rootTargetId = currentSelf.isSymbolicLink
+        ? (currentSelf.symbolicTargetId || id)
+        : id;
+
       storeInstance.addNode(
         updater({
-          ...nodeData,
+          ...currentSelf,
           id,
-          subcanvasId: nodeData.subcanvasId ?? null,
+          subcanvasId: currentSelf.subcanvasId ?? null,
         })
       );
 
-      if (nodeData.isSymbolicLink && nodeData.symbolicTargetId) {
-        const target = store.nodes[nodeData.symbolicTargetId];
+      if (currentSelf.isSymbolicLink && currentSelf.symbolicTargetId) {
+        const target = latestNodes[currentSelf.symbolicTargetId];
         if (target) {
           storeInstance.addNode(
             updater({
@@ -256,7 +279,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         }
       }
 
-      for (const other of Object.values(store.nodes)) {
+      for (const other of Object.values(latestNodes)) {
         if (other.id !== id && other.isSymbolicLink && other.symbolicTargetId === rootTargetId) {
           storeInstance.addNode(
             updater({
@@ -272,8 +295,12 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   const saveTitle = (overrideTitle?: string) => {
     setIsEditingTitle(false);
     const targetTitle = overrideTitle !== undefined ? overrideTitle : title;
-    if (targetTitle.trim() !== nodeData.title) {
-      const newTitle = targetTitle.trim() || '제목 없는 블럭';
+    const trimmed = targetTitle.trim();
+    const persistedTitle = nodeData.isSymbolicLink
+      ? effectiveTitle
+      : (store.nodes[id]?.title ?? nodeData.title ?? '');
+    if (trimmed !== persistedTitle) {
+      const newTitle = trimmed || '제목 없는 블럭';
       const rootTargetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || id) : id;
 
       syncAcrossSymbolicLinks((node) => ({
@@ -360,6 +387,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
     if (e.key === 'Escape') {
       e.preventDefault();
+      setContent(effectiveContent);
       setIsEditingContent(false);
       return;
     }
@@ -422,6 +450,10 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
   const saveContent = (newContent: string) => {
     setContent(newContent);
+    const persistedContent = nodeData.isSymbolicLink
+      ? effectiveContent
+      : (store.nodes[id]?.content ?? effectiveContent);
+    if (newContent === persistedContent) return;
     syncAcrossSymbolicLinks((node) => ({
       ...node,
       content: newContent,
@@ -656,6 +688,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     e?.stopPropagation();
     if (isRunning) return;
 
+    saveContent(content);
     setIsRunning(true);
     try {
       const res = await runCodeSandbox(content, { timeoutMs: 3000 });
@@ -742,6 +775,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   };
 
   const handleChangeType = (newType: AtollNode['type']) => {
+    setIsEditingMedia(false);
     storeInstance.addNode({
       ...nodeData,
       id,
@@ -776,7 +810,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     <button
       type="button"
       onClick={handleSeparateSnap}
-      title="스냅 해제 (또는 Alt/Shift + 드래그)"
+      title={`스냅 해제 (또는 ${altKeyLabel} + 드래그)`}
       aria-label="스냅 해제"
       className="hit-target-expand w-7 h-7 rounded-[3px] inline-flex items-center justify-center hover:bg-[var(--danger-soft)] text-[var(--ink-secondary)] hover:text-[var(--danger-ink)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
     >
@@ -969,16 +1003,18 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
       {/* Header Bar */}
       {isPlainMemo ? (
-        <div
-          className={`absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 rounded-[4px] bg-[var(--surface-elevated)] transition-opacity duration-150 ${
-            selected
-              ? 'opacity-100'
-              : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100'
-          }`}
-        >
-          {unlinkButton}
-          {nodeOptionsMenu}
-        </div>
+        !isEditingTitle && (
+          <div
+            className={`absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 rounded-[4px] bg-[var(--surface-elevated)] transition-opacity duration-150 ${
+              selected
+                ? 'opacity-100'
+                : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100'
+            }`}
+          >
+            {unlinkButton}
+            {nodeOptionsMenu}
+          </div>
+        )
       ) : (
         <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -1013,7 +1049,11 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       )}
 
       {/* Editable Title */}
-      <div className={`mb-2 ${isPlainMemo ? 'pr-7' : ''}`}>
+      <div
+        className={`mb-2 ${
+          isPlainMemo && !isEditingTitle ? (isDocked ? 'pr-16' : 'pr-8') : ''
+        }`}
+      >
         {isEditingTitle ? (
           <div className="flex items-center gap-1">
             <label htmlFor={`node-title-${id}`} className="sr-only">
@@ -1111,7 +1151,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               <button
                 type="button"
                 onClick={saveMediaUrl}
-                className="px-2 min-h-7 rounded-[3px] bg-[var(--accent-bg)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                className="px-2 min-h-7 rounded-[3px] bg-[var(--accent-bg)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
                 저장
               </button>
@@ -1169,7 +1209,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               <button
                 type="button"
                 onClick={saveMediaUrl}
-                className="px-2 min-h-7 rounded-[3px] bg-[var(--accent-bg)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                className="px-2 min-h-7 rounded-[3px] bg-[var(--accent-bg)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
                 저장
               </button>
@@ -1188,30 +1228,66 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
       {/* Media: PDF / Document Block */}
       {nodeData.type === 'pdf' && (
-        <div className="mt-2 p-2.5 bg-[var(--surface-canvas)] rounded-[3px] border border-[var(--border-subtle)] space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1">
-              <FileUp className="w-3.5 h-3.5 text-[var(--ink-primary)]" aria-hidden="true" />
-              <span className="text-xs font-medium text-[var(--ink-primary)]">
-                문서
-              </span>
+        <div className="mt-2 space-y-1.5">
+          <div className="p-2.5 bg-[var(--surface-canvas)] rounded-[3px] border border-[var(--border-subtle)] space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1">
+                <FileUp className="w-3.5 h-3.5 text-[var(--ink-primary)]" aria-hidden="true" />
+                <span className="text-xs font-medium text-[var(--ink-primary)]">
+                  문서
+                </span>
+              </div>
+              {safePdfUrl ? (
+                <a
+                  href={safePdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[11px] text-[var(--accent-ink)] hover:underline flex items-center gap-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-[2px]"
+                >
+                  열기 <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                </a>
+              ) : mediaUrl ? (
+                <span className="text-[11px] text-[var(--danger-ink)]">유효하지 않은 링크</span>
+              ) : null}
             </div>
-            {safePdfUrl ? (
-              <a
-                href={safePdfUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[11px] text-[var(--accent-ink)] hover:underline flex items-center gap-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-[2px]"
-              >
-                열기 <ExternalLink className="w-3 h-3" aria-hidden="true" />
-              </a>
-            ) : mediaUrl ? (
-              <span className="text-[11px] text-[var(--danger-ink)]">유효하지 않은 링크</span>
-            ) : null}
+            <p className="nodrag select-text text-[11px] text-[var(--ink-secondary)] line-clamp-2 break-all">
+              {content || mediaUrl || '문서 링크를 입력해 주세요.'}
+            </p>
           </div>
-          <p className="nodrag select-text text-[11px] text-[var(--ink-secondary)] line-clamp-2 break-all">
-            {content || mediaUrl || '문서 링크를 입력해 주세요.'}
-          </p>
+
+          {isEditingMedia ? (
+            <div className="flex items-center gap-1">
+              <label htmlFor={`node-pdf-url-${id}`} className="sr-only">
+                문서 URL 입력
+              </label>
+              <input
+                ref={mediaInputRef}
+                id={`node-pdf-url-${id}`}
+                name="pdfMediaUrl"
+                type="url"
+                value={mediaUrl}
+                onChange={(e) => setMediaUrl(e.target.value)}
+                onKeyDown={handleMediaInputKeyDown}
+                placeholder="https:// 문서/PDF URL 입력..."
+                className="nodrag nopan w-full text-xs p-1.5 bg-[var(--surface-canvas)] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] border border-[var(--border-subtle)] rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              />
+              <button
+                type="button"
+                onClick={saveMediaUrl}
+                className="px-2 min-h-7 rounded-[3px] bg-[var(--accent-bg)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              >
+                저장
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsEditingMedia(true)}
+              className="text-[11px] text-[var(--accent-ink)] hover:underline block cursor-pointer py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-[2px]"
+            >
+              {mediaUrl ? 'URL 수정' : '+ 문서 URL 추가'}
+            </button>
+          )}
         </div>
       )}
 
@@ -1225,7 +1301,8 @@ export function CustomNode({ id, data, selected }: NodeProps) {
             id={`node-code-${id}`}
             name="codeContent"
             value={content}
-            onChange={(e) => saveContent(e.target.value)}
+            onChange={(e) => setContent(e.target.value)}
+            onBlur={() => saveContent(content)}
             placeholder="JS 코드 입력..."
             className="nodrag nopan w-full h-[84px] p-2 text-xs font-mono bg-[var(--surface-canvas)] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] border border-[var(--border-subtle)] rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--focus-ring)] resize-none overflow-y-auto"
             spellCheck={false}
@@ -1305,9 +1382,12 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 id={`node-content-${id}`}
                 name="memoContent"
                 value={content}
-                onChange={(e) => saveContent(e.target.value)}
+                onChange={(e) => setContent(e.target.value)}
                 onKeyDown={handleContentKeyDown}
-                onBlur={() => setIsEditingContent(false)}
+                onBlur={() => {
+                  saveContent(content);
+                  setIsEditingContent(false);
+                }}
                 rows={3}
                 placeholder="메모를 입력해 주세요... (Enter: 줄바꿈, Ctrl/⌘+Enter: 저장)"
                 className="nodrag nopan w-full p-2 pr-9 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] bg-[var(--surface-canvas)] border border-[var(--border-subtle)] rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--focus-ring)] resize-y cursor-text"
@@ -1349,70 +1429,109 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           )}
 
           {/* Mobile bottom sheet (Drawer) editing mode */}
-          {isEditingContent && !isDesktopViewport && (
-            <Drawer.Root
-              open={isEditingContent}
-              shouldScaleBackground={!prefersReducedMotion}
-              onOpenChange={(open) => {
-                if (!open) {
+          {isEditingContent && !isDesktopViewport && (() => {
+            const persistedTitle = nodeData.isSymbolicLink
+              ? effectiveTitle
+              : (store.nodes[id]?.title ?? nodeData.title ?? '');
+            const persistedContent = nodeData.isSymbolicLink
+              ? effectiveContent
+              : (store.nodes[id]?.content ?? effectiveContent);
+            const commitMobileEdit = () => {
+              if (title.trim() !== persistedTitle || content !== persistedContent) {
+                storeInstance.batch(() => {
+                  saveTitle(title);
                   saveContent(content);
-                  setIsEditingContent(false);
-                }
-              }}
-            >
-              <Drawer.Portal>
-                <Drawer.Overlay className="fixed inset-0 bg-[var(--surface-scrim)] backdrop-blur-xs z-[500]" />
-                <Drawer.Content className="bg-[var(--surface-elevated)] text-[var(--ink-primary)] flex flex-col rounded-t-2xl fixed bottom-0 left-0 right-0 z-[510] max-h-[85dvh] h-[60dvh] outline-none border-t border-[var(--border-subtle)] shadow-2xl">
-                  <div className="mx-auto w-10 h-1 rounded-full bg-[var(--border-strong)] my-2.5 shrink-0" />
+                });
+              }
+              setIsEditingContent(false);
+            };
+            return (
+              <Drawer.Root
+                open={isEditingContent}
+                shouldScaleBackground={!prefersReducedMotion}
+                onOpenChange={(open) => {
+                  if (!open) {
+                    commitMobileEdit();
+                  }
+                }}
+              >
+                <Drawer.Portal>
+                  <Drawer.Overlay className="fixed inset-0 bg-[var(--surface-scrim)] backdrop-blur-xs z-[500]" />
+                  <Drawer.Content
+                    onPointerDownOutside={(e) => {
+                      if ((e.target as HTMLElement | null)?.closest('[data-sonner-toaster], [data-sonner-toast]')) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onInteractOutside={(e) => {
+                      if ((e.target as HTMLElement | null)?.closest('[data-sonner-toaster], [data-sonner-toast]')) {
+                        e.preventDefault();
+                      }
+                    }}
+                    className="bg-[var(--surface-elevated)] text-[var(--ink-primary)] flex flex-col rounded-t-2xl fixed bottom-0 left-0 right-0 z-[510] max-h-[85dvh] h-[65dvh] outline-none border-t border-[var(--border-subtle)] shadow-2xl"
+                  >
+                    <div className="mx-auto w-10 h-1 rounded-full bg-[var(--border-strong)] my-2.5 shrink-0" />
 
-                  <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex-1 flex flex-col w-full overflow-hidden">
-                    <div className="flex items-center justify-between gap-3 mb-2.5 shrink-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <div className="w-6 h-6 rounded-[4px] bg-[var(--surface-chip)] flex items-center justify-center text-[var(--ink-primary)] shrink-0">
-                          <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                    <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex-1 flex flex-col w-full overflow-hidden">
+                      <div className="flex items-center justify-between gap-3 mb-2.5 shrink-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <div className="w-6 h-6 rounded-[4px] bg-[var(--surface-chip)] flex items-center justify-center text-[var(--ink-primary)] shrink-0">
+                            <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                          </div>
+                          <Drawer.Title className="text-sm font-semibold text-[var(--ink-primary)] truncate">
+                            메모 편집
+                          </Drawer.Title>
+                          <Drawer.Description className="sr-only">
+                            모바일 화면에서 메모 제목과 본문을 편집합니다.
+                          </Drawer.Description>
                         </div>
-                        <Drawer.Title className="text-sm font-semibold text-[var(--ink-primary)] truncate">
-                          {effectiveTitle || '메모 편집'}
-                        </Drawer.Title>
-                        <Drawer.Description className="sr-only">
-                          모바일 화면에서 메모 본문을 편집합니다.
-                        </Drawer.Description>
+
+                        <button
+                          type="button"
+                          onClick={commitMobileEdit}
+                          className="w-9 h-9 rounded-full bg-[var(--accent-bg)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] flex items-center justify-center shadow-sm active:scale-90 transition-transform shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                          title="작성 완료"
+                          aria-label="작성 완료"
+                        >
+                          <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                        </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          saveContent(content);
-                          setIsEditingContent(false);
-                        }}
-                        className="w-9 h-9 rounded-full bg-[var(--accent-bg)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] flex items-center justify-center shadow-sm active:scale-90 transition-transform shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                        title="작성 완료"
-                        aria-label="작성 완료"
-                      >
-                        <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-                      </button>
-                    </div>
+                      <div className="mb-2.5 shrink-0">
+                        <label htmlFor={`node-mobile-title-${id}`} className="sr-only">
+                          모바일 메모 제목 편집
+                        </label>
+                        <input
+                          id={`node-mobile-title-${id}`}
+                          name="mobileMemoTitle"
+                          type="text"
+                          value={title}
+                          onChange={(e) => setTitle(e.target.value)}
+                          placeholder="제목을 입력해 주세요..."
+                          className="w-full min-h-9 px-3 py-1.5 text-sm font-semibold text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] bg-[var(--surface-canvas)] border border-[var(--border-subtle)] rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--focus-ring)]"
+                        />
+                      </div>
 
-                    <label htmlFor={`node-mobile-content-${id}`} className="sr-only">
-                      모바일 메모 본문 편집
-                    </label>
-                    <textarea
-                      id={`node-mobile-content-${id}`}
-                      name="mobileMemoContent"
-                      autoFocus
-                      value={content}
-                      onChange={(e) => {
-                        setContent(e.target.value);
-                        saveContent(e.target.value);
-                      }}
-                      placeholder="어떤 생각이든 자유롭게 적어보세요... (Enter로 줄바꿈)"
-                      className="flex-1 w-full p-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] bg-[var(--surface-canvas)] border border-[var(--border-subtle)] rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--focus-ring)] resize-none leading-relaxed"
-                    />
-                  </div>
-                </Drawer.Content>
-              </Drawer.Portal>
-            </Drawer.Root>
-          )}
+                      <label htmlFor={`node-mobile-content-${id}`} className="sr-only">
+                        모바일 메모 본문 편집
+                      </label>
+                      <textarea
+                        id={`node-mobile-content-${id}`}
+                        name="mobileMemoContent"
+                        autoFocus
+                        value={content}
+                        onChange={(e) => {
+                          setContent(e.target.value);
+                        }}
+                        placeholder="어떤 생각이든 자유롭게 적어보세요... (Enter로 줄바꿈)"
+                        className="flex-1 w-full p-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] bg-[var(--surface-canvas)] border border-[var(--border-subtle)] rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--focus-ring)] resize-none leading-relaxed"
+                      />
+                    </div>
+                  </Drawer.Content>
+                </Drawer.Portal>
+              </Drawer.Root>
+            );
+          })()}
         </div>
       )}
 

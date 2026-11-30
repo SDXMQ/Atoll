@@ -15,7 +15,11 @@ import {
 } from 'lucide-react';
 import { AtollNode } from '../state/types';
 import { isOversizedDataUrl } from '../storage/contentHash';
-import { focusNodeInViewport, getCurrentViewportCenter } from '../utils/canvasViewport';
+import {
+  findNonOverlappingPosition,
+  focusNodeInViewport,
+  getCurrentViewportCenter,
+} from '../utils/canvasViewport';
 import { generateId } from '../utils/id';
 import { toast } from 'sonner';
 import { Kbd } from './ui/kbd';
@@ -204,7 +208,15 @@ export function QuickCaptureBar({
       }
     }
 
-    const { x, y } = getCurrentViewportCenter(20);
+    const stateSnap = store.getState();
+    const currentSubId = stateSnap.currentSubcanvasId ?? null;
+    const activeNodes = Object.values(stateSnap.nodes).filter(
+      (n) => (n.subcanvasId ?? null) === currentSubId
+    );
+    const { x, y } = findNonOverlappingPosition(
+      getCurrentViewportCenter(20),
+      activeNodes
+    );
 
     store.addNode({
       id: generateId('block'),
@@ -221,7 +233,7 @@ export function QuickCaptureBar({
             mediaUrl,
           }
         : undefined,
-      subcanvasId: store.getState().currentSubcanvasId ?? undefined,
+      subcanvasId: currentSubId ?? undefined,
     });
 
     setInputValue('');

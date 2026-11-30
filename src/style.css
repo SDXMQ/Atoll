@@ -199,22 +199,54 @@ html, body, #root {
 }
 
 /* 6. Expanded Tap/Pointer Hit Region Utility (HIG Gestures & Pointing devices)
-   Enlarges interactive hit target without distorting compact visual controls.
+   Placed in @layer components so Tailwind's @layer utilities (`absolute`, `fixed`)
+   and React Flow handle positioning take precedence without layout displacement.
    ========================================================================== */
-.hit-target-expand {
-  position: relative;
-}
-
-.hit-target-expand::after {
-  content: '';
-  position: absolute;
-  inset: -6px;
-}
-
-@media (pointer: coarse) {
-  .hit-target-expand::after {
-    inset: -11px;
+@layer components {
+  .hit-target-expand {
+    position: relative;
   }
+
+  .hit-target-expand::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+
+  @media (pointer: coarse) {
+    .hit-target-expand::after {
+      inset: -11px;
+    }
+  }
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* Keep Sonner toast buttons clickable even when Drawer/Dialog locks pointer-events on body */
+[data-sonner-toaster],
+[data-sonner-toast] {
+  pointer-events: auto;
+}
+
+/* Align React Flow canvas background & attribution with Atoll semantic tokens */
+.react-flow {
+  --xy-background-color: transparent;
+}
+
+.react-flow__attribution {
+  background: var(--surface-chrome) !important;
+  color: var(--ink-secondary) !important;
+}
+
+.react-flow__attribution a {
+  color: var(--ink-secondary) !important;
 }
 
 /* 7. Offline Typography Declarations (@font-face)

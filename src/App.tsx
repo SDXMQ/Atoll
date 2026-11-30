@@ -10,7 +10,11 @@ import {
   hasPersistedData,
   useAtollStoreInstance,
 } from './hooks/useAtollStore';
-import { isApplePlatform, usePrefersDarkMode } from './hooks/useAccessibilityPrefs';
+import {
+  isApplePlatform,
+  useMediaQuery,
+  usePrefersDarkMode,
+} from './hooks/useAccessibilityPrefs';
 import { Toaster, toast } from 'sonner';
 
 export default function App() {
@@ -21,6 +25,7 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const storeInstance = useAtollStoreInstance();
   const prefersDarkMode = usePrefersDarkMode();
+  const isDesktopViewport = useMediaQuery('(min-width: 640px)', true);
 
   // Global Keyboard Shortcuts (Save: Cmd/Ctrl+S, Undo/Redo, Help: ?)
   useEffect(() => {
@@ -52,8 +57,6 @@ export default function App() {
               }
             } else if (res.reason === 'offline') {
               toast.warning('오프라인 상태입니다. 로컬에 보관되었으며 연결 시 자동 동기화됩니다.');
-            } else if (res.reason === 'conflict') {
-              toast.warning('동기화 충돌을 먼저 해결해 주세요.');
             } else if (res.message) {
               toast.error(res.message);
             }
@@ -99,51 +102,55 @@ export default function App() {
   }, [storeInstance, showLanding, quickCaptureOpen]);
 
   return (
-    <div
-      className="w-screen h-dvh relative overflow-hidden text-[var(--ink-primary)] bg-[var(--surface-canvas)] font-sans"
-      data-vaul-drawer-wrapper=""
-    >
-      {/* Background workspace isolated via inert while full-screen LandingCapture modal is open */}
-      <div className="w-full h-full" inert={showLanding ? true : undefined}>
-        <TopNavbar
-          onOpenQuickCapture={() => setQuickCaptureOpen(true)}
-          onOpenLanding={() => setShowLanding(true)}
-          isMiniMapOpen={isMiniMapOpen}
-          onToggleMiniMap={() => setIsMiniMapOpen((prev) => !prev)}
-          isVaultOpen={isVaultOpen}
-          onToggleVault={() => setIsVaultOpen((prev) => !prev)}
-          shortcutsOpen={shortcutsOpen}
-          onShortcutsOpenChange={setShortcutsOpen}
-        />
-        <CloudSyncDialogs />
-        <AtollCanvas
-          isMiniMapOpen={isMiniMapOpen}
-          onMiniMapOpenChange={setIsMiniMapOpen}
-          onOpenQuickCapture={() => setQuickCaptureOpen(true)}
-        />
-        <QuickCaptureBar
-          open={quickCaptureOpen}
-          onOpenChange={setQuickCaptureOpen}
-        />
-        <BalloonVault
-          open={isVaultOpen}
-          onOpenChange={setIsVaultOpen}
-        />
+    <>
+      <div
+        className="w-screen h-dvh relative overflow-hidden text-[var(--ink-primary)] bg-[var(--surface-canvas)] font-sans"
+        data-vaul-drawer-wrapper=""
+      >
+        {/* Background workspace isolated via inert while full-screen LandingCapture modal is open */}
+        <div className="w-full h-full" inert={showLanding ? true : undefined}>
+          <TopNavbar
+            onOpenQuickCapture={() => setQuickCaptureOpen(true)}
+            onOpenLanding={() => setShowLanding(true)}
+            isMiniMapOpen={isMiniMapOpen}
+            onToggleMiniMap={() => setIsMiniMapOpen((prev) => !prev)}
+            isVaultOpen={isVaultOpen}
+            onToggleVault={() => setIsVaultOpen((prev) => !prev)}
+            shortcutsOpen={shortcutsOpen}
+            onShortcutsOpenChange={setShortcutsOpen}
+          />
+          <CloudSyncDialogs />
+          <AtollCanvas
+            isMiniMapOpen={isMiniMapOpen}
+            onMiniMapOpenChange={setIsMiniMapOpen}
+            onOpenQuickCapture={() => setQuickCaptureOpen(true)}
+          />
+          <QuickCaptureBar
+            open={quickCaptureOpen}
+            onOpenChange={setQuickCaptureOpen}
+          />
+          <BalloonVault
+            open={isVaultOpen}
+            onOpenChange={setIsVaultOpen}
+          />
 
-        {/* Semantic Footer Landmark */}
-        <footer className="sr-only">
-          <p>Atoll Spatial Idea Canvas — 아이디어 기록 및 공간 구조화 캔버스. Made by natetv07@gmail.com.</p>
-        </footer>
+          {/* Semantic Footer Landmark */}
+          <footer className="sr-only">
+            <p>Atoll Spatial Idea Canvas — 아이디어 기록 및 공간 구조화 캔버스. Made by natetv07@gmail.com.</p>
+          </footer>
+        </div>
+
+        {/* Initial Thought Capture Landing Modal */}
+        {showLanding && (
+          <LandingCapture onDismiss={() => setShowLanding(false)} />
+        )}
       </div>
-
-      {/* Initial Thought Capture Landing Modal */}
-      {showLanding && (
-        <LandingCapture onDismiss={() => setShowLanding(false)} />
-      )}
 
       <Toaster
         theme={prefersDarkMode ? 'dark' : 'light'}
-        position="bottom-center"
+        position={isDesktopViewport ? 'bottom-center' : 'top-center'}
+        offset={isDesktopViewport ? undefined : { top: 68 }}
+        mobileOffset={{ top: 68 }}
         visibleToasts={2}
         duration={5000}
         toastOptions={{
@@ -151,6 +158,6 @@ export default function App() {
             'glass-surface !bg-[var(--surface-chrome)] !backdrop-blur-md !text-[var(--ink-primary)] !border-[var(--border-subtle)] !shadow-md !rounded-[6px] !text-xs !py-2.5 !px-3.5',
         }}
       />
-    </div>
+    </>
   );
 }

@@ -53,6 +53,28 @@ export function getCurrentViewportCenter(offsetRange: number = 20): { x: number;
 }
 
 /**
+ * Nudges a spawn position along a diagonal cascade so consecutive creations
+ * do not stack directly on top of existing blocks in the active canvas.
+ */
+export function findNonOverlappingPosition(
+  base: { x: number; y: number },
+  existingNodes: ReadonlyArray<{ x: number; y: number }>,
+  step = 36
+): { x: number; y: number } {
+  let x = base.x;
+  let y = base.y;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const collides = existingNodes.some(
+      (n) => Math.abs((n.x || 0) - x) < 28 && Math.abs((n.y || 0) - y) < 28
+    );
+    if (!collides) break;
+    x += step;
+    y += step;
+  }
+  return { x: Math.round(x), y: Math.round(y) };
+}
+
+/**
  * Smoothly pans/centers the canvas viewport onto a target block.
  */
 export function focusNodeInViewport(

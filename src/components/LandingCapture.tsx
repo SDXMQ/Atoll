@@ -31,7 +31,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
-import { getCurrentViewportCenter } from "../utils/canvasViewport";
+import {
+  findNonOverlappingPosition,
+  getCurrentViewportCenter,
+} from "../utils/canvasViewport";
 import { generateId } from "../utils/id";
 import { toast } from "sonner";
 
@@ -60,28 +63,43 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+  const ignoreNextEscapeRef = useRef(false);
+
+  const dismissWithFocusRestore = () => {
+    const target = previouslyFocusedRef.current;
+    onDismiss();
+    if (target) {
+      requestAnimationFrame(() => {
+        if (target.isConnected && typeof target.focus === "function") {
+          target.focus();
+        }
+      });
+    }
+  };
 
   useEffect(() => {
-    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const active = document.activeElement as HTMLElement | null;
+    if (active && !dialogRef.current?.contains(active)) {
+      previouslyFocusedRef.current = active;
+    }
     textareaRef.current?.focus();
-
-    return () => {
-      if (previouslyFocused && typeof previouslyFocused.focus === "function") {
-        previouslyFocused.focus();
-      }
-    };
   }, []);
 
   // Keyboard focus trap + Escape dismissal (HIG Full Keyboard Access & Modality)
   useEffect(() => {
     const handleDialogKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        // Yield to open Radix popovers/menus if any exist in the DOM
-        if (document.querySelector('[role="menu"][data-state="open"]')) {
+        // Yield to open Radix popovers/menus (including menus closed synchronously by Radix on Escape)
+        if (
+          ignoreNextEscapeRef.current ||
+          document.querySelector('[role="menu"][data-state="open"]')
+        ) {
+          ignoreNextEscapeRef.current = false;
           return;
         }
         e.preventDefault();
-        onDismiss();
+        dismissWithFocusRestore();
         return;
       }
 
@@ -148,11 +166,23 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
       return;
     }
 
-    const { x: centerX, y: centerY } = getCurrentViewportCenter(20);
+    const stateSnap = store.getState();
+    const currentSubId = stateSnap.currentSubcanvasId ?? null;
+    const activeNodes = Object.values(stateSnap.nodes).filter(
+      (n) => (n.subcanvasId ?? null) === currentSubId,
+    );
+    const baseCenter = getCurrentViewportCenter(16);
+    const { x: spawnX, y: spawnY } = findNonOverlappingPosition(
+      baseCenter,
+      activeNodes,
+    );
 
     let nodeType: "memo" | "image" | "video" | "pdf" = "memo";
-    let title = textToUse || "새 아이디어";
-    let nodeContent = textToUse;
+    const lines = textToUse.split(/\r?\n/);
+    const firstLine = (lines[0] || "").trim();
+    const restContent = lines.slice(1).join("\n").trim();
+    let title = firstLine || "새 아이디어";
+    let nodeContent = restContent;
 
     if (attachedMedia) {
       if (attachedMedia.type === "image") {
@@ -173,8 +203,8 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
     store.addNode({
       id: generateId("block"),
       type: nodeType,
-      x: centerX + (Math.random() * 40 - 20),
-      y: centerY + (Math.random() * 40 - 20),
+      x: spawnX,
+      y: spawnY,
       width: nodeType === "memo" ? 260 : 300,
       height: nodeType === "memo" ? 140 : 220,
       title,
@@ -189,9 +219,10 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                 : undefined,
           }
         : undefined,
+      subcanvasId: currentSubId ?? undefined,
     });
 
-    onDismiss();
+    dismissWithFocusRestore();
   };
 
   const handleKeyDown = (
@@ -253,7 +284,16 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                   </span>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52 z-[700]">
+              <DropdownMenuContent
+                align="end"
+                className="w-52 z-[700]"
+                onEscapeKeyDown={() => {
+                  ignoreNextEscapeRef.current = true;
+                  setTimeout(() => {
+                    ignoreNextEscapeRef.current = false;
+                  }, 0);
+                }}
+              >
                 <DropdownMenuLabel className="normal-case font-normal">
                   <div className="font-semibold text-[var(--ink-primary)] text-xs truncate">
                     {authState.user.displayName || "Google 사용자"}
@@ -296,7 +336,7 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
           <Button
             variant="ghost"
             size="sm"
-            onClick={onDismiss}
+            onClick={dismissWithFocusRestore}
             className="text-xs sm:text-sm gap-1.5 rounded-full px-3.5 py-1.5"
           >
             <span>캔버스로 이동</span>
@@ -383,7 +423,16 @@ export function LandingCapture({ onDismiss }: LandingCaptureProps) {
                   <Plus className="w-5 h-5" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-48 z-[700]">
+              <DropdownMenuContent
+                align="start"
+                className="w-48 z-[700]"
+                onEscapeKeyDown={() => {
+                  ignoreNextEscapeRef.current = true;
+                  setTimeout(() => {
+                    ignoreNextEscapeRef.current = false;
+                  }, 0);
+                }}
+              >
                 <DropdownMenuItem
                   onClick={() => setAttachedMedia({ type: "image", url: "" })}
                   className="py-2 text-xs sm:text-sm"

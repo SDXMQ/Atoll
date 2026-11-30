@@ -15,7 +15,11 @@ import {
   Viewport,
   ViewportPortal,
 } from '@xyflow/react';
-import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
+import {
+  defaultStorageManager,
+  useAtollStore,
+  useAtollStoreInstance,
+} from '../hooks/useAtollStore';
 import { usePrefersDarkMode, usePrefersReducedMotion } from '../hooks/useAccessibilityPrefs';
 import { CustomNode } from './CustomNode';
 import { RemovableEdge } from './RemovableEdge';
@@ -127,7 +131,7 @@ export function AtollCanvas({
   })());
   const prevSubcanvasId = useRef<string | null>(null);
 
-  // Cluster drag vs Alt/Shift modifier snap disconnect drag tracking
+  // Cluster drag vs Alt modifier snap disconnect drag tracking
   const isClusterDrag = useRef(true);
   const dragStartPos = useRef<{ x: number; y: number } | null>(null);
   const clusterNodes = useRef<Map<string, { x: number; y: number }>>(new Map());
@@ -143,10 +147,11 @@ export function AtollCanvas({
     targetHandle?: PortPosition;
   } | null>(null);
 
-  // Clean up globalFlowInstance when unmounted
+  // Clean up globalFlowInstance and drag protection when unmounted
   useEffect(() => {
     return () => {
       setGlobalFlowInstance(null);
+      defaultStorageManager.setDraggingNodes([]);
     };
   }, []);
 
@@ -242,11 +247,11 @@ export function AtollCanvas({
     };
   }, [store, setNodes, setEdges, prefersReducedMotion]);
 
-  // Track cluster drag vs Alt/Shift modifier snap disconnect drag on start
+  // Track cluster drag vs Alt modifier snap disconnect drag on start
   const onNodeDragStart = useCallback(
     (event: any, draggedNode: Node) => {
       setContextMenu(null);
-      const isModifierPressed = Boolean(event?.altKey || event?.shiftKey);
+      const isModifierPressed = Boolean(event?.altKey);
       const shouldMoveCluster = !isModifierPressed;
       isClusterDrag.current = shouldMoveCluster;
 
@@ -298,6 +303,12 @@ export function AtollCanvas({
           }
         }
       }
+
+      defaultStorageManager.setDraggingNodes(
+        clusterNodes.current.size > 0
+          ? Array.from(clusterNodes.current.keys())
+          : [draggedNode.id]
+      );
     },
     [nodes]
   );
@@ -477,6 +488,7 @@ export function AtollCanvas({
       dragStartPos.current = null;
       clusterNodes.current.clear();
       isClusterDrag.current = true;
+      defaultStorageManager.setDraggingNodes([]);
     },
     [snapPreview, store.nodes, store.edges, storeInstance]
   );
@@ -630,6 +642,7 @@ export function AtollCanvas({
   return (
     <main className="w-full h-full bg-[var(--surface-canvas)]" aria-label="아이디어 캔버스 작업 영역">
       <ReactFlow
+        colorMode={prefersDarkMode ? 'dark' : 'light'}
         nodes={nodes}
         edges={edges}
         connectionMode={ConnectionMode.Loose}

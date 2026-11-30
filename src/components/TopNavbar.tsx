@@ -19,13 +19,13 @@ import {
   Package2,
   MoreHorizontal,
   CloudOff,
+  Layers,
 } from 'lucide-react';
 import {
   defaultStorageManager,
   exportWorkspaceJsonBackup,
   loginWithGoogle,
   requestSignOut,
-  setConflictModalOpen,
   useAtollStore,
   useAtollStoreInstance,
   useAuthState,
@@ -53,7 +53,10 @@ import {
 } from './ui/dropdown-menu';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from './ui/tooltip';
 import { ShortcutsModal } from './ShortcutsModal';
-import { getCurrentViewportCenter } from '../utils/canvasViewport';
+import {
+  findNonOverlappingPosition,
+  getCurrentViewportCenter,
+} from '../utils/canvasViewport';
 import { generateId } from '../utils/id';
 import { toast } from 'sonner';
 
@@ -154,7 +157,13 @@ export function TopNavbar({
   };
 
   const handleAddNode = (type: 'memo' | 'code') => {
-    const { x, y } = getCurrentViewportCenter(40);
+    const activeNodes = Object.values(store.nodes || {}).filter(
+      (n) => (n.subcanvasId ?? null) === (currentSubId ?? null)
+    );
+    const { x, y } = findNonOverlappingPosition(
+      getCurrentViewportCenter(20),
+      activeNodes
+    );
     const defaultTitle = type === 'memo' ? '새 메모' : 'JS 코드 샌드박스';
     const defaultContent =
       type === 'code'
@@ -176,16 +185,16 @@ export function TopNavbar({
 
   return (
     <TooltipProvider delayDuration={200}>
-      <header className="glass-surface fixed top-[max(0.75rem,env(safe-area-inset-top))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] z-40 min-h-11 py-1 px-2.5 sm:px-3 rounded-[6px] bg-[var(--surface-chrome)] border border-[var(--border-subtle)] shadow-xs backdrop-blur-md flex items-center justify-between gap-2 select-none">
+      <header className="glass-surface fixed top-[max(0.75rem,env(safe-area-inset-top))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] z-40 min-h-11 py-1 px-2 sm:px-3 rounded-[6px] bg-[var(--surface-chrome)] border border-[var(--border-subtle)] shadow-xs backdrop-blur-md flex items-center justify-between gap-1.5 sm:gap-2 select-none">
         {/* Leading: Brand, Breadcrumbs & Sync Status */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <h1 className="m-0 pr-2 border-r border-[var(--border-subtle)] shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
+          <h1 className="m-0 pr-1.5 sm:pr-2 border-r border-[var(--border-subtle)] shrink-0">
             <button
               type="button"
               onClick={onOpenLanding}
               className="flex items-center gap-1.5 min-h-7 px-1 rounded-[4px] cursor-pointer hover:bg-[var(--surface-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               title="첫 화면 열기"
-              aria-label="ATOLL 첫 화면 열기"
+              aria-label="첫 화면 열기"
             >
               <span className="w-6 h-6 rounded-[4px] bg-[var(--accent-bg)] flex items-center justify-center text-[var(--accent-fg)]">
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
@@ -199,9 +208,9 @@ export function TopNavbar({
           {/* Breadcrumb Hierarchy */}
           <nav
             aria-label="캔버스 경로 탐색"
-            className="flex items-center gap-1 text-xs text-[var(--ink-secondary)] overflow-x-auto max-w-[34vw] sm:max-w-[32vw] scrollbar-hide whitespace-nowrap shrink"
+            className="flex items-center gap-0.5 sm:gap-1 text-xs text-[var(--ink-secondary)] min-w-0 flex-1 whitespace-nowrap"
           >
-            <ol className="flex items-center gap-0.5 list-none m-0 p-0">
+            <ol className="flex items-center gap-0.5 list-none m-0 p-0 overflow-x-auto min-w-0 scrollbar-hide">
               <li className="flex items-center shrink-0">
                 <button
                   type="button"
@@ -212,7 +221,7 @@ export function TopNavbar({
                   title="메인 캔버스"
                 >
                   <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className={currentSubId !== null ? 'hidden sm:inline' : ''}>메인</span>
+                  <span className="hidden sm:inline">메인</span>
                 </button>
               </li>
 
@@ -246,6 +255,48 @@ export function TopNavbar({
               </TooltipTrigger>
               <TooltipContent>새 하위 페이지</TooltipContent>
             </Tooltip>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="하위 페이지 목록"
+                  title="하위 페이지 목록"
+                  className="hit-target-expand w-7 h-7 rounded-[4px] inline-flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                >
+                  <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-52 max-h-64 overflow-y-auto">
+                <DropdownMenuLabel>페이지 이동</DropdownMenuLabel>
+                <DropdownMenuItem
+                  onClick={() => handleNavigateToBreadcrumb(null)}
+                  className={currentSubId === null ? 'font-semibold text-[var(--ink-primary)] bg-[var(--surface-chip)]' : ''}
+                >
+                  <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">메인 캔버스</span>
+                </DropdownMenuItem>
+                {Object.values(subcanvases).length > 0 ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    {Object.values(subcanvases).map((sub) => (
+                      <DropdownMenuItem
+                        key={sub.id}
+                        onClick={() => handleNavigateToBreadcrumb(sub.id)}
+                        className={currentSubId === sub.id ? 'font-semibold text-[var(--ink-primary)] bg-[var(--surface-chip)]' : ''}
+                      >
+                        <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{sub.title || '하위 페이지'}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </>
+                ) : (
+                  <div className="px-2.5 py-1.5 text-[11px] text-[var(--ink-secondary)]">
+                    생성된 하위 페이지가 없습니다
+                  </div>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </nav>
 
           {/* Semantic Metric & Persistence Status (Visible across narrow & wide screens) */}
@@ -298,15 +349,6 @@ export function TopNavbar({
                     </TooltipTrigger>
                     <TooltipContent>오프라인 (로컬 보관 중) • 인터넷 연결 시 자동 동기화됩니다</TooltipContent>
                   </Tooltip>
-                ) : cloudSync.status === 'conflict' ? (
-                  <button
-                    type="button"
-                    onClick={() => setConflictModalOpen(true)}
-                    className="flex items-center gap-1 text-[var(--warning-ink)] bg-[var(--warning-soft)] hover:opacity-90 px-2 min-h-7 rounded-[4px] border border-[var(--warning-border)] cursor-pointer transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                  >
-                    <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">동기화 충돌</span>
-                  </button>
                 ) : cloudSync.status === 'error' ? (
                   <button
                     type="button"
@@ -337,11 +379,11 @@ export function TopNavbar({
                 variant="primary"
                 size="xs"
                 onClick={onOpenQuickCapture}
-                className="px-2.5 text-xs font-medium rounded-[4px]"
+                className="px-2 sm:px-2.5 text-xs font-medium rounded-[4px]"
                 aria-label="검색 및 빠른 캡처 열기"
               >
                 <Search className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>검색 · 추가</span>
+                <span className="hidden sm:inline">검색 · 추가</span>
               </Button>
             </TooltipTrigger>
             <TooltipContent>{`검색 / 빠른 캡처 (${modKey}K)`}</TooltipContent>
@@ -430,7 +472,7 @@ export function TopNavbar({
                   variant="ghost"
                   size="xs"
                   aria-pressed={isVaultOpen}
-                  aria-label={`보관함 열기 (${vaultCount}개)`}
+                  aria-label={`보관함 (${vaultCount}개)`}
                   onClick={onToggleVault}
                   className={`px-2 gap-1.5 rounded-[4px] border ${
                     isVaultOpen
@@ -460,7 +502,7 @@ export function TopNavbar({
                   variant="ghost"
                   size="icon-sm"
                   aria-pressed={isMiniMapOpen}
-                  aria-label={isMiniMapOpen ? '미니맵 닫기' : '미니맵 열기'}
+                  aria-label="미니맵 토글"
                   onClick={onToggleMiniMap}
                   className={`hidden sm:inline-flex rounded-[4px] ${
                     isMiniMapOpen

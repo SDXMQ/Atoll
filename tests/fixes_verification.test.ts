@@ -5,12 +5,17 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { AtollStore } from '../src/state/store';
 import { StorageManager, SaveStatus } from '../src/storage/storageManager';
 import { generateId } from '../src/utils/id';
-import { getCurrentViewportCenter, getGlobalFlowInstance } from '../src/utils/canvasViewport';
+import {
+  findNonOverlappingPosition,
+  getCurrentViewportCenter,
+  getGlobalFlowInstance,
+} from '../src/utils/canvasViewport';
 import { CustomNode } from '../src/components/CustomNode';
 import { AtollCanvas } from '../src/components/AtollCanvas';
 import { TopNavbar } from '../src/components/TopNavbar';
 import { ShortcutsModal } from '../src/components/ShortcutsModal';
 import { LandingCapture } from '../src/components/LandingCapture';
+import { QuickCaptureBar } from '../src/components/QuickCaptureBar';
 import { globalStore } from '../src/hooks/useAtollStore';
 import { AtollNode } from '../src/state/types';
 
@@ -1009,5 +1014,151 @@ describe('Fixes Verification Test Suite', () => {
       root.unmount();
     });
     container.remove();
+  });
+
+  it('findNonOverlappingPosition nudges occupied coordinates, ShortcutsModal uses Alt+Drag, and QuickCaptureBar sets aria-pressed exclusively', async () => {
+    const pos = findNonOverlappingPosition(
+      { x: 200, y: 150 },
+      [
+        { x: 200, y: 150 },
+        { x: 236, y: 186 },
+      ],
+      36
+    );
+    expect(pos).toEqual({ x: 272, y: 222 });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        React.createElement(
+          React.Fragment,
+          null,
+          React.createElement(ShortcutsModal, { open: true, onOpenChange: () => {} }),
+          React.createElement(QuickCaptureBar, { open: true, onOpenChange: () => {} })
+        )
+      );
+    });
+
+    const tableText = document.body.querySelector('table')?.textContent || '';
+    expect(tableText).toContain('스냅 떼기');
+    expect(tableText).not.toContain('Shift+Drag');
+    expect(tableText).not.toContain('Alt/Shift');
+
+    const pressedButtons = Array.from(
+      document.body.querySelectorAll('button[aria-pressed]')
+    ).filter((b) => ['메모', '코드', '이미지', '영상', '문서'].includes(b.textContent?.trim() || ''));
+    expect(pressedButtons.length).toBe(5);
+    expect(pressedButtons.filter((b) => b.getAttribute('aria-pressed') === 'true').length).toBe(1);
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('Mobile bottom-sheet saves both title and content atomically in a single undoable batch', async () => {
+    globalStore.resetToDefault();
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+
+    try {
+      const mobileNode: AtollNode = {
+        id: 'mobile-sheet-node',
+        type: 'memo',
+        x: 50,
+        y: 50,
+        width: 240,
+        height: 84,
+        title: '기존 제목',
+        content: '기존 본문',
+      };
+      globalStore.addNode(mobileNode);
+      globalStore.clearHistory();
+
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+
+      await act(async () => {
+        root.render(
+          React.createElement(
+            ReactFlowProvider,
+            null,
+            React.createElement(CustomNode, {
+              id: 'mobile-sheet-node',
+              data: mobileNode as any,
+              selected: false,
+            })
+          )
+        );
+      });
+
+      const contentP = container.querySelector('p');
+      await act(async () => {
+        contentP?.click();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      });
+
+      const titleInput = document.body.querySelector(
+        '#node-mobile-title-mobile-sheet-node'
+      ) as HTMLInputElement;
+      const bodyTextarea = document.body.querySelector(
+        '#node-mobile-content-mobile-sheet-node'
+      ) as HTMLTextAreaElement;
+      expect(titleInput).not.toBeNull();
+      expect(bodyTextarea).not.toBeNull();
+
+      const inputSetter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value'
+      )?.set;
+      const textareaSetter = Object.getOwnPropertyDescriptor(
+        window.HTMLTextAreaElement.prototype,
+        'value'
+      )?.set;
+
+      await act(async () => {
+        inputSetter?.call(titleInput, '수정된 모바일 제목');
+        titleInput.dispatchEvent(new Event('input', { bubbles: true }));
+        titleInput.dispatchEvent(new Event('change', { bubbles: true }));
+        textareaSetter?.call(bodyTextarea, '수정된 모바일 본문');
+        bodyTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+        bodyTextarea.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      const doneBtn = document.body.querySelector('button[aria-label="작성 완료"]') as HTMLButtonElement;
+      expect(doneBtn).not.toBeNull();
+
+      await act(async () => {
+        doneBtn.click();
+      });
+
+      expect(globalStore.getState().nodes['mobile-sheet-node'].title).toBe('수정된 모바일 제목');
+      expect(globalStore.getState().nodes['mobile-sheet-node'].content).toBe('수정된 모바일 본문');
+
+      // Single undo reverts both title and content together
+      expect(globalStore.undo()).toBe(true);
+      expect(globalStore.getState().nodes['mobile-sheet-node'].title).toBe('기존 제목');
+      expect(globalStore.getState().nodes['mobile-sheet-node'].content).toBe('기존 본문');
+
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

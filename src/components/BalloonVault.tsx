@@ -164,7 +164,19 @@ export function BalloonVault({
 
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 bg-[var(--surface-scrim)] backdrop-blur-xs z-[500]" />
-          <Drawer.Content className="bg-[var(--surface-elevated)] text-[var(--ink-primary)] flex flex-col rounded-t-xl h-[55dvh] sm:h-[60vh] max-h-[600px] fixed bottom-0 left-0 right-0 z-[510] outline-none border-t border-[var(--border-subtle)] shadow-xl">
+          <Drawer.Content
+            onPointerDownOutside={(e) => {
+              if ((e.target as HTMLElement | null)?.closest('[data-sonner-toaster], [data-sonner-toast]')) {
+                e.preventDefault();
+              }
+            }}
+            onInteractOutside={(e) => {
+              if ((e.target as HTMLElement | null)?.closest('[data-sonner-toaster], [data-sonner-toast]')) {
+                e.preventDefault();
+              }
+            }}
+            className="bg-[var(--surface-elevated)] text-[var(--ink-primary)] flex flex-col rounded-t-xl h-[55dvh] sm:h-[60vh] max-h-[600px] fixed bottom-0 left-0 right-0 z-[510] outline-none border-t border-[var(--border-subtle)] shadow-xl"
+          >
             {/* Grab Handle */}
             <div className="mx-auto w-10 h-1 rounded-full bg-[var(--border-strong)] my-2.5 shrink-0" />
 

@@ -32,7 +32,7 @@ export function ShortcutsModal({ open, onOpenChange }: ShortcutsModalProps) {
       { keys: ['Shift', '+', 'Enter'], desc: '본문 줄바꿈' },
       { keys: [alt, '+', 'Tab'], desc: '제목 ↔ 본문 빠른 이동' },
       { keys: ['Double', 'Click'], desc: '하위 페이지 진입' },
-      { keys: [`${alt}/Shift`, '+', 'Drag'], desc: '스냅 떼기' },
+      { keys: [alt, '+', 'Drag'], desc: '스냅 떼기' },
       { keys: ['Right', 'Click'], desc: '컨텍스트 메뉴 열기' },
       { keys: ['Drag', 'Block'], desc: '스냅 덩어리 함께 이동' },
       { keys: ['+', 'Click'], desc: '4방향 연관 블럭 스냅 생성' },
