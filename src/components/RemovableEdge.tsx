@@ -37,7 +37,7 @@ export function RemovableEdge({
         markerEnd={markerEnd}
         style={{
           ...style,
-          stroke: selected ? '#27374D' : style.stroke || '#526D82',
+          stroke: selected ? 'var(--edge-selected)' : style.stroke || 'var(--edge-stroke)',
           strokeWidth: selected ? 2.5 : style.strokeWidth || 2,
         }}
       />
@@ -45,7 +45,7 @@ export function RemovableEdge({
         d={edgePath}
         fill="none"
         stroke="transparent"
-        strokeWidth={20}
+        strokeWidth={24}
         className="react-flow__edge-interaction"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
@@ -78,9 +78,10 @@ export function RemovableEdge({
               });
             }}
             title="연결 끊기"
-            className="w-4 h-4 rounded-full bg-white border border-[#DDE6ED] hover:border-rose-400 hover:bg-rose-50 text-[#526D82] hover:text-rose-600 flex items-center justify-center transition-transform hover:scale-110 shadow-2xs cursor-pointer"
+            aria-label="연결 끊기"
+            className="hit-target-expand w-5 h-5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border-strong)] hover:border-[var(--danger-border)] hover:bg-[var(--danger-soft)] text-[var(--ink-secondary)] hover:text-[var(--danger-ink)] flex items-center justify-center transition-transform hover:scale-110 shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
           >
-            <X className="w-2.5 h-2.5 stroke-[2.5]" />
+            <X className="w-3 h-3 stroke-[2.5]" aria-hidden="true" />
           </button>
         </div>
       </EdgeLabelRenderer>

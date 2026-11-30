@@ -15,18 +15,29 @@ import {
   Viewport,
   ViewportPortal,
 } from '@xyflow/react';
-import {
-  defaultStorageManager,
-  useAtollStore,
-  useAtollStoreInstance,
-} from '../hooks/useAtollStore';
+import { useAtollStore, useAtollStoreInstance } from '../hooks/useAtollStore';
+import { usePrefersDarkMode, usePrefersReducedMotion } from '../hooks/useAccessibilityPrefs';
 import { CustomNode } from './CustomNode';
 import { RemovableEdge } from './RemovableEdge';
 import { calculate4WayCenterSnap, areRectsDocked, rerouteEdgesOnDock, Rect } from '../math/docking';
 import { PortPosition } from '../state/types';
 import { setGlobalFlowInstance } from '../utils/canvasViewport';
 import { generateId } from '../utils/id';
-import { Map as MapIcon, X } from 'lucide-react';
+import {
+  Archive,
+  Code2,
+  Copy,
+  FolderOpen,
+  Lightbulb,
+  Link as LinkIcon,
+  Map as MapIcon,
+  Maximize2,
+  Search,
+  Trash2,
+  Unlink,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
 
 const nodeTypes = {
   default: CustomNode,
@@ -43,6 +54,17 @@ const edgeTypes = {
   default: RemovableEdge,
   smoothstep: RemovableEdge,
 };
+
+export interface AtollCanvasProps {
+  isMiniMapOpen?: boolean;
+  onMiniMapOpenChange?: (open: boolean) => void;
+  onOpenQuickCapture?: () => void;
+}
+
+type CanvasContextMenuState =
+  | { kind: 'pane'; clientX: number; clientY: number }
+  | { kind: 'node'; clientX: number; clientY: number; nodeId: string }
+  | { kind: 'edge'; clientX: number; clientY: number; edgeId: string };
 
 function getNodeRect(node: Node): Rect {
   let domWidth: number | undefined;
@@ -65,11 +87,32 @@ function getNodeRect(node: Node): Rect {
   };
 }
 
-export function AtollCanvas() {
+export function AtollCanvas({
+  isMiniMapOpen: controlledMiniMapOpen,
+  onMiniMapOpenChange,
+  onOpenQuickCapture,
+}: AtollCanvasProps = {}) {
   const store = useAtollStore();
   const storeInstance = useAtollStoreInstance();
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const prefersDarkMode = usePrefersDarkMode();
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+
+  // Controlled/uncontrolled MiniMap visibility (top navbar controls it in App.tsx)
+  const [internalMiniMapOpen, setInternalMiniMapOpen] = useState(false);
+  const isMiniMapControlled = controlledMiniMapOpen !== undefined;
+  const isMiniMapOpen = isMiniMapControlled ? controlledMiniMapOpen : internalMiniMapOpen;
+  const setMiniMapOpen = (next: boolean) => {
+    if (!isMiniMapControlled) {
+      setInternalMiniMapOpen(next);
+    }
+    onMiniMapOpenChange?.(next);
+  };
+
+  // Context menu state (Right-click / Touch-and-hold)
+  const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
 
   // Viewport caching per subcanvas to preserve viewpoint upon return
   const reactFlowInstance = useRef<ReactFlowInstance | null>(null);
@@ -90,9 +133,6 @@ export function AtollCanvas() {
   const clusterNodes = useRef<Map<string, { x: number; y: number }>>(new Map());
   const initialDockedPartners = useRef<Set<string>>(new Set());
 
-  // MiniMap collapsed by default for minimalist canvas
-  const [isMiniMapOpen, setIsMiniMapOpen] = useState(false);
-
   const [snapPreview, setSnapPreview] = useState<{
     x: number;
     y: number;
@@ -110,6 +150,33 @@ export function AtollCanvas() {
     };
   }, []);
 
+  // Dismiss context menu on outside click, Escape, or window resize
+  useEffect(() => {
+    if (!contextMenu) return;
+
+    const handlePointerDown = (e: MouseEvent) => {
+      if (contextMenuRef.current && !contextMenuRef.current.contains(e.target as HTMLElement | null)) {
+        setContextMenu(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setContextMenu(null);
+      }
+    };
+    const handleResize = () => setContextMenu(null);
+
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [contextMenu]);
+
   // Sync from AtollStore to React Flow with Viewport caching per subcanvas
   useEffect(() => {
     const currentSubcanvasId = store.currentSubcanvasId ?? null;
@@ -117,13 +184,11 @@ export function AtollCanvas() {
     const prevKey = prevSubcanvasId.current;
     const isSubcanvasChanged = prevKey !== currentKey;
 
-    // Save previous subcanvas viewport before switching
     if (reactFlowInstance.current && prevKey !== null && isSubcanvasChanged) {
       viewportCache.current[prevKey] = reactFlowInstance.current.getViewport();
     }
     prevSubcanvasId.current = currentKey;
 
-    // Map AtollNodes to React Flow Nodes
     const flowNodes: Node[] = Object.values(store.nodes)
       .filter((n) => (n.subcanvasId ?? null) === currentSubcanvasId)
       .map((n) => ({
@@ -133,7 +198,6 @@ export function AtollCanvas() {
         type: n.type || 'default',
       }));
 
-    // Map AtollEdges to React Flow Edges (Smooth Bezier curves)
     const flowEdges: Edge[] = Object.values(store.edges)
       .filter((e) => (e.subcanvasId ?? null) === currentSubcanvasId)
       .map((e) => ({
@@ -142,10 +206,10 @@ export function AtollCanvas() {
         target: e.targetNodeId || e.toNodeId || '',
         sourceHandle: e.sourcePort || e.fromPort,
         targetHandle: e.targetPort || e.toPort,
-        type: 'default', // Smooth Bezier Curve
+        type: 'default',
         animated: false,
         style: {
-          stroke: '#526D82',
+          stroke: 'var(--edge-stroke)',
           strokeWidth: 2,
           opacity: 0.9,
         },
@@ -154,18 +218,20 @@ export function AtollCanvas() {
     setNodes(flowNodes);
     setEdges(flowEdges);
 
-    // Restore cached viewport for current subcanvas if available
-    let timer: NodeJS.Timeout | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const transitionDuration = prefersReducedMotion ? 0 : 150;
+    const fitDuration = prefersReducedMotion ? 0 : 200;
+
     if (isSubcanvasChanged && reactFlowInstance.current) {
       const cached = viewportCache.current[currentKey];
       if (cached) {
-        reactFlowInstance.current.setViewport(cached, { duration: 150 });
+        reactFlowInstance.current.setViewport(cached, { duration: transitionDuration });
       } else if (flowNodes.length > 0) {
         timer = setTimeout(() => {
-          reactFlowInstance.current?.fitView({ padding: 0.25, duration: 200 });
+          reactFlowInstance.current?.fitView({ padding: 0.25, duration: fitDuration });
         }, 50);
       } else {
-        reactFlowInstance.current.setViewport({ x: 0, y: 0, zoom: 1 }, { duration: 150 });
+        reactFlowInstance.current.setViewport({ x: 0, y: 0, zoom: 1 }, { duration: transitionDuration });
       }
     }
 
@@ -174,12 +240,12 @@ export function AtollCanvas() {
         clearTimeout(timer);
       }
     };
-  }, [store, setNodes, setEdges]);
+  }, [store, setNodes, setEdges, prefersReducedMotion]);
 
   // Track cluster drag vs Alt/Shift modifier snap disconnect drag on start
   const onNodeDragStart = useCallback(
     (event: any, draggedNode: Node) => {
-      // Trigger single-node snap separation when Alt or Shift key is held during drag
+      setContextMenu(null);
       const isModifierPressed = Boolean(event?.altKey || event?.shiftKey);
       const shouldMoveCluster = !isModifierPressed;
       isClusterDrag.current = shouldMoveCluster;
@@ -188,7 +254,6 @@ export function AtollCanvas() {
       clusterNodes.current.clear();
       initialDockedPartners.current.clear();
 
-      // 드래그 시작 시점에 맞닿아 있는 파트너 노드들 기억 (분리 드래그 시 자석 재흡착 방지)
       const currentNodes = nodes;
       const currNode = currentNodes.find((n) => n.id === draggedNode.id);
       if (currNode) {
@@ -217,7 +282,6 @@ export function AtollCanvas() {
             if (visited.has(other.id)) continue;
             const otherRect = getNodeRect(other);
 
-            // Only physically touching (docked) blocks move together!
             if (areRectsDocked(currRect, otherRect, 6)) {
               visited.add(other.id);
               queue.push(other.id);
@@ -234,24 +298,17 @@ export function AtollCanvas() {
           }
         }
       }
-
-      defaultStorageManager.setDraggingNodes(
-        clusterNodes.current.size > 0
-          ? Array.from(clusterNodes.current.keys())
-          : [draggedNode.id]
-      );
     },
     [nodes]
   );
 
-  // Synchronized Cluster Drag (Default Single Drag) & Ghost Snap Preview calculation
+  // Synchronized Cluster Drag & Ghost Snap Preview calculation
   const onNodeDrag = useCallback(
     (_: any, draggedNode: Node) => {
       if (typeof window !== 'undefined') {
         (window as any).__atoll_last_drag_time = Date.now();
       }
 
-      // 1. Move docked cluster nodes together in real-time if cluster drag active
       if (isClusterDrag.current && dragStartPos.current && clusterNodes.current.size > 1) {
         const dx = draggedNode.position.x - dragStartPos.current.x;
         const dy = draggedNode.position.y - dragStartPos.current.y;
@@ -271,7 +328,6 @@ export function AtollCanvas() {
         );
       }
 
-      // 2. Snap preview detection with static nodes outside the current moving group
       const dragRect = getNodeRect(draggedNode);
       const currentZoom = reactFlowInstance.current?.getViewport().zoom || 1;
       const dynamicThreshold = Math.max(16, 42 / currentZoom);
@@ -288,7 +344,6 @@ export function AtollCanvas() {
       let minDistanceSq = Infinity;
 
       for (const otherNode of nodes) {
-        // Do not snap to nodes that are currently being dragged
         if (
           (isClusterDrag.current && clusterNodes.current.has(otherNode.id)) ||
           otherNode.id === draggedNode.id
@@ -296,13 +351,11 @@ export function AtollCanvas() {
           continue;
         }
 
-        // Alt/Shift 분리 드래그(!isClusterDrag)일 때는, 원래 붙어있던 파트너와의 재스냅을 억제하여 시원하게 떼어냄!
         if (!isClusterDrag.current && initialDockedPartners.current.has(otherNode.id)) {
           continue;
         }
 
         const targetRect = getNodeRect(otherNode);
-
         const snap = calculate4WayCenterSnap(dragRect, targetRect, dynamicThreshold);
         if (snap.isSnapped) {
           const dragCenterX = dragRect.x + dragRect.width / 2;
@@ -349,7 +402,7 @@ export function AtollCanvas() {
     [nodes, setNodes]
   );
 
-  // Finalize Docking on Drop (Zero edges on snap, pure seamless magnetic docking)
+  // Finalize Docking on Drop
   const onNodeDragStop = useCallback(
     (_: any, draggedNode: Node) => {
       let finalX = draggedNode.position.x;
@@ -360,7 +413,6 @@ export function AtollCanvas() {
         finalY = snapPreview.y;
       }
 
-      // Calculate total delta
       const startPos = dragStartPos.current || {
         x: draggedNode.position.x,
         y: draggedNode.position.y,
@@ -368,10 +420,8 @@ export function AtollCanvas() {
       const finalDx = finalX - startPos.x;
       const finalDy = finalY - startPos.y;
 
-      // Persist positions to store in a single undoable transaction
       storeInstance.batch(() => {
         if (snapPreview) {
-          // 스냅 시 두 블럭 사이에 연결된 직접 엣지는 완전 제거하고, 외곽 접촉선은 자동 재배치
           if (snapPreview.sourceHandle && snapPreview.targetHandle) {
             const allEdges = Object.values(store.edges);
             const { updatedEdges, removedEdgeIds, reroutedCount } = rerouteEdgesOnDock(allEdges, {
@@ -381,12 +431,10 @@ export function AtollCanvas() {
               targetContactPort: snapPreview.targetHandle,
             });
 
-            // 1. Remove direct connecting edges between docked blocks
             for (const edgeId of removedEdgeIds) {
               storeInstance.removeEdge(edgeId);
             }
 
-            // 2. Update rerouted outer edges
             if (reroutedCount > 0) {
               for (const edge of updatedEdges) {
                 storeInstance.addEdge(edge);
@@ -429,14 +477,12 @@ export function AtollCanvas() {
       dragStartPos.current = null;
       clusterNodes.current.clear();
       isClusterDrag.current = true;
-      defaultStorageManager.setDraggingNodes([]);
     },
     [snapPreview, store.nodes, store.edges, storeInstance]
   );
 
   const onConnect = useCallback(
     (connection: Connection) => {
-      // Add edge to AtollStore
       storeInstance.addEdge({
         id: generateId('edge'),
         sourceNodeId: connection.source,
@@ -449,7 +495,6 @@ export function AtollCanvas() {
     [storeInstance, store.currentSubcanvasId]
   );
 
-  // Handle keyboard Delete / Backspace node & edge removal with store sync
   const onDelete = useCallback(
     ({ nodes: deletedNodes, edges: deletedEdges }: { nodes?: Node[]; edges?: Edge[] }) => {
       storeInstance.batch(() => {
@@ -468,8 +513,122 @@ export function AtollCanvas() {
     [storeInstance]
   );
 
+  // Context Menu Handlers (HIG Pointing devices & Gestures)
+  const onPaneContextMenu = useCallback((event: MouseEvent | React.MouseEvent) => {
+    event.preventDefault();
+    setContextMenu({
+      kind: 'pane',
+      clientX: event.clientX,
+      clientY: event.clientY,
+    });
+  }, []);
+
+  const onNodeContextMenu = useCallback((event: React.MouseEvent, node: Node) => {
+    event.preventDefault();
+    setContextMenu({
+      kind: 'node',
+      clientX: event.clientX,
+      clientY: event.clientY,
+      nodeId: node.id,
+    });
+  }, []);
+
+  const onEdgeContextMenu = useCallback((event: React.MouseEvent, edge: Edge) => {
+    event.preventDefault();
+    setContextMenu({
+      kind: 'edge',
+      clientX: event.clientX,
+      clientY: event.clientY,
+      edgeId: edge.id,
+    });
+  }, []);
+
+  const handleCreateNodeAtContext = (type: 'memo' | 'code') => {
+    if (!contextMenu || contextMenu.kind !== 'pane') return;
+    const flowPos = reactFlowInstance.current?.screenToFlowPosition({
+      x: contextMenu.clientX,
+      y: contextMenu.clientY,
+    }) ?? { x: 200, y: 160 };
+
+    storeInstance.addNode({
+      id: generateId('block'),
+      type,
+      x: Math.round(flowPos.x),
+      y: Math.round(flowPos.y),
+      width: type === 'code' ? 280 : 240,
+      height: type === 'code' ? 268 : 120,
+      title: type === 'memo' ? '새 메모' : 'JS 코드 샌드박스',
+      content:
+        type === 'code'
+          ? `// 즉시 실행 가능한 JavaScript\nconst msg = "Hello Atoll!";\nconsole.log(msg);\nreturn msg;`
+          : '',
+      subcanvasId: store.currentSubcanvasId ?? undefined,
+    });
+    setContextMenu(null);
+  };
+
+  const handleContextOpenSubpage = (nodeId: string) => {
+    const nodeData = store.nodes[nodeId];
+    if (!nodeData) return;
+
+    const subcanvases = store.subcanvases || {};
+    const rootTargetId = nodeData.isSymbolicLink ? (nodeData.symbolicTargetId || nodeId) : nodeId;
+    const rootTarget = rootTargetId !== nodeId ? store.nodes[rootTargetId] : null;
+    const candidateSubIds = [
+      nodeData.metadata?.childSubcanvasId as string | undefined,
+      rootTarget?.metadata?.childSubcanvasId as string | undefined,
+      `subcanvas-${nodeId}`,
+      `subcanvas-for-${nodeId}`,
+    ].filter(Boolean) as string[];
+
+    const existingSubId = candidateSubIds.find((cand) => Boolean(subcanvases[cand]));
+    if (existingSubId) {
+      storeInstance.enterSubcanvas(existingSubId);
+    } else {
+      const createdId = storeInstance.createSubcanvas(
+        nodeData.title || '하위 페이지',
+        store.currentSubcanvasId ?? null
+      );
+      storeInstance.addNode({
+        ...nodeData,
+        id: nodeId,
+        subcanvasId: nodeData.subcanvasId ?? null,
+        metadata: { ...nodeData.metadata, childSubcanvasId: createdId },
+      });
+      storeInstance.enterSubcanvas(createdId);
+    }
+    setContextMenu(null);
+  };
+
+  // Clamp context menu coordinates inside viewport
+  const menuPositionStyle = (() => {
+    if (!contextMenu) return undefined;
+    const menuW = 200;
+    const menuH = 260;
+    const winW = typeof window !== 'undefined' ? window.innerWidth : 1200;
+    const winH = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const left = Math.max(12, Math.min(contextMenu.clientX, winW - menuW - 12));
+    const top = Math.max(12, Math.min(contextMenu.clientY, winH - menuH - 12));
+    return { left, top };
+  })();
+
+  const contextNode = contextMenu?.kind === 'node' ? store.nodes[contextMenu.nodeId] : null;
+  const isContextNodeDocked = (() => {
+    if (!contextNode) return false;
+    const currFlowNode = nodes.find((n) => n.id === contextNode.id);
+    if (!currFlowNode) return false;
+    const currRect = getNodeRect(currFlowNode);
+    for (const other of nodes) {
+      if (other.id === contextNode.id) continue;
+      if (areRectsDocked(currRect, getNodeRect(other), 6)) {
+        return true;
+      }
+    }
+    return false;
+  })();
+
   return (
-    <main className="w-full h-full bg-[#F8FAFC]" aria-label="아이디어 캔버스 작업 영역">
+    <main className="w-full h-full bg-[var(--surface-canvas)]" aria-label="아이디어 캔버스 작업 영역">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -482,13 +641,17 @@ export function AtollCanvas() {
         onNodeDragStop={onNodeDragStop}
         onConnect={onConnect}
         onDelete={onDelete}
+        onPaneClick={() => setContextMenu(null)}
+        onPaneContextMenu={onPaneContextMenu}
+        onNodeContextMenu={onNodeContextMenu}
+        onEdgeContextMenu={onEdgeContextMenu}
         deleteKeyCode={['Backspace', 'Delete']}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         defaultEdgeOptions={{
           type: 'default',
           animated: false,
-          style: { stroke: '#526D82', strokeWidth: 2, opacity: 0.9 },
+          style: { stroke: 'var(--edge-stroke)', strokeWidth: 2, opacity: 0.9 },
         }}
         onInit={(instance) => {
           reactFlowInstance.current = instance;
@@ -507,6 +670,7 @@ export function AtollCanvas() {
             instance.fitView({ padding: 0.25 });
           }
         }}
+        onMoveStart={() => setContextMenu(null)}
         onMoveEnd={(_, viewport) => {
           const currentKey = store.currentSubcanvasId ?? '__root__';
           viewportCache.current[currentKey] = viewport;
@@ -523,13 +687,13 @@ export function AtollCanvas() {
         fitView={false}
       >
         <Background
-          color="rgba(82, 109, 130, 0.20)"
+          color="var(--canvas-dot)"
           variant={BackgroundVariant.Dots}
           gap={24}
           size={1.2}
         />
 
-        {/* ViewportPortal: Subtle, Non-Intrusive Ghost Snap Box */}
+        {/* Ghost Snap Box */}
         <ViewportPortal>
           {snapPreview && (
             <div
@@ -541,66 +705,269 @@ export function AtollCanvas() {
                 zIndex: 99999,
                 pointerEvents: 'none',
               }}
-              className="rounded-[3px] border-2 border-dashed border-[#526D82] bg-slate-300/60 shadow-md select-none pointer-events-none transition-opacity duration-75"
+              className="rounded-[4px] border-2 border-dashed border-[var(--accent-ink)] bg-[var(--accent-soft)] shadow-md select-none pointer-events-none transition-opacity duration-75"
             />
           )}
         </ViewportPortal>
 
-        {/* Controls (좌측 하단) */}
+        {/* Subtle Zoom Controls (Bottom-Left with Safe Area padding) */}
         <Controls
-          className="!bg-white/95 !border !border-[#DDE6ED] !rounded-[3px] !shadow-2xs overflow-hidden [&>button]:!bg-transparent [&>button]:!border-b [&>button]:!border-[#DDE6ED] [&>button]:!text-[#526D82] hover:[&>button]:!text-[#27374D] hover:[&>button]:!bg-[#DDE6ED]/40 [&>button_svg]:!fill-current !bottom-6 !left-4 sm:!left-6"
+          className="glass-surface !bg-[var(--surface-chrome)] !border !border-[var(--border-subtle)] !rounded-[6px] !shadow-xs overflow-hidden [&>button]:!bg-transparent [&>button]:!border-b [&>button]:!border-[var(--border-subtle)] [&>button]:!text-[var(--ink-secondary)] hover:[&>button]:!text-[var(--ink-primary)] hover:[&>button]:!bg-[var(--surface-hover)] [&>button_svg]:!fill-current !bottom-[max(1.25rem,env(safe-area-inset-bottom))] !left-[max(1rem,env(safe-area-inset-left))]"
         />
 
-        {/* MiniMap Window (보관함 위쪽 우측 정렬) */}
+        {/* MiniMap Floating Panel (Top-Right below TopNavbar per macOS HIG) */}
         {isMiniMapOpen && (
-          <div className="fixed bottom-16 sm:bottom-20 right-6 z-[410] flex flex-col bg-white/95 backdrop-blur-md border border-[#DDE6ED] rounded-[4px] shadow-xl overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-150 pointer-events-auto">
-            <div className="flex items-center justify-between px-2.5 py-1.5 bg-[#F8FAFC] border-b border-[#DDE6ED] text-[11px] font-medium text-[#526D82] select-none">
-              <span className="flex items-center gap-1 font-mono text-[#27374D]">
-                <MapIcon className="w-3.5 h-3.5 text-[#526D82]" />
+          <div className="glass-surface fixed top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] right-[max(0.75rem,env(safe-area-inset-right))] z-[410] flex flex-col bg-[var(--surface-chrome)] backdrop-blur-md border border-[var(--border-subtle)] rounded-[6px] shadow-xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150 pointer-events-auto">
+            <div className="flex items-center justify-between px-2.5 py-1.5 bg-[var(--surface-canvas)] border-b border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] select-none">
+              <span className="flex items-center gap-1.5 font-mono text-[var(--ink-primary)]">
+                <MapIcon className="w-3.5 h-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
                 미니맵
               </span>
               <button
-                onClick={() => setIsMiniMapOpen(false)}
-                className="p-0.5 rounded hover:bg-[#DDE6ED]/60 text-[#526D82] hover:text-[#27374D] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D]"
+                type="button"
+                onClick={() => setMiniMapOpen(false)}
+                className="hit-target-expand w-6 h-6 rounded-[3px] inline-flex items-center justify-center hover:bg-[var(--surface-hover)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                 title="미니맵 닫기"
                 aria-label="미니맵 닫기"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="p-1">
+            <div className="p-1.5">
               <MiniMap
                 nodeStrokeWidth={2}
                 nodeColor={(n: any) => {
-                  if (n.data?.type === 'image') return '#526D82';
-                  if (n.data?.type === 'video') return '#27374D';
-                  if (n.data?.type === 'pdf') return '#9DB2BF';
-                  return '#27374D';
+                  const type = n.data?.type;
+                  if (type === 'code') return prefersDarkMode ? '#60A5FA' : '#0A58CA';
+                  if (type === 'image') return prefersDarkMode ? '#2DD4BF' : '#0F766E';
+                  if (type === 'video') return prefersDarkMode ? '#FBBF24' : '#B45309';
+                  if (type === 'pdf') return prefersDarkMode ? '#C084FC' : '#7C3AED';
+                  return prefersDarkMode ? '#94A3B8' : '#27374D';
                 }}
-                maskColor="rgba(248, 250, 252, 0.75)"
-                className="!relative !inset-auto !m-0 !border !border-[#DDE6ED] !rounded-[2px] !bg-white/80"
-                style={{ width: 190, height: 115 }}
+                maskColor="var(--minimap-mask)"
+                className="!relative !inset-auto !m-0 !border !border-[var(--border-subtle)] !rounded-[4px] !bg-[var(--surface-elevated)]"
+                style={{ width: 204, height: 124 }}
               />
             </div>
           </div>
         )}
 
-        {/* MiniMap Toggle Button (보관함 바로 왼쪽) */}
-        <button
-          onClick={() => setIsMiniMapOpen(!isMiniMapOpen)}
-          className={`fixed bottom-6 right-[128px] sm:right-[136px] z-[400] flex items-center justify-center w-9 h-9 rounded-[3px] border shadow-xs transition-all pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27374D] ${
-            isMiniMapOpen
-              ? 'bg-[#27374D] border-[#27374D] text-white shadow-sm'
-              : 'bg-white hover:bg-[#DDE6ED]/60 border-[#DDE6ED] text-[#526D82] hover:text-[#27374D] hover:border-[#9DB2BF]'
-          }`}
-          title={isMiniMapOpen ? '미니맵 닫기' : '미니맵 열기'}
-          aria-label="미니맵 토글"
-        >
-          <MapIcon className="w-4 h-4" />
-        </button>
+        {/* Standalone fallback MiniMap button only when uncontrolled */}
+        {!isMiniMapControlled && (
+          <button
+            type="button"
+            onClick={() => setMiniMapOpen(!isMiniMapOpen)}
+            className={`fixed top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] right-[max(0.75rem,env(safe-area-inset-right))] z-[400] flex items-center justify-center w-9 h-9 rounded-[6px] border shadow-xs transition-all pointer-events-auto cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+              isMiniMapOpen
+                ? 'bg-[var(--accent-bg)] border-[var(--accent-bg)] text-[var(--accent-fg)] shadow-sm'
+                : 'bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+            }`}
+            title={isMiniMapOpen ? '미니맵 닫기' : '미니맵 열기'}
+            aria-label="미니맵 토글"
+          >
+            <MapIcon className="w-4 h-4" aria-hidden="true" />
+          </button>
+        )}
       </ReactFlow>
+
+      {/* Canvas / Block / Edge Context Menu */}
+      {contextMenu && menuPositionStyle && (
+        <div
+          ref={contextMenuRef}
+          role="menu"
+          aria-label="컨텍스트 메뉴"
+          style={menuPositionStyle}
+          className="fixed z-[560] min-w-[196px] rounded-[6px] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] p-1 shadow-xl select-none animate-in fade-in-80 duration-100"
+        >
+          {contextMenu.kind === 'pane' && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => handleCreateNodeAtContext('memo')}
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              >
+                <Lightbulb className="w-3.5 h-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                여기에 메모 추가
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => handleCreateNodeAtContext('code')}
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              >
+                <Code2 className="w-3.5 h-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                여기에 코드 블럭 추가
+              </button>
+              {onOpenQuickCapture && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setContextMenu(null);
+                    onOpenQuickCapture();
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                >
+                  <Search className="w-3.5 h-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                  검색 / 빠른 캡처 열기
+                </button>
+              )}
+              <div className="my-1 h-px bg-[var(--border-subtle)]" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  reactFlowInstance.current?.fitView({
+                    padding: 0.25,
+                    duration: prefersReducedMotion ? 0 : 200,
+                  });
+                  setContextMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              >
+                <Maximize2 className="w-3.5 h-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                전체 화면 맞춤
+              </button>
+            </>
+          )}
+
+          {contextMenu.kind === 'node' && contextNode && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => handleContextOpenSubpage(contextNode.id)}
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              >
+                <FolderOpen className="w-3.5 h-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                하위 페이지 열기
+              </button>
+              {isContextNodeDocked && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    storeInstance.addNode({
+                      ...contextNode,
+                      x: (contextNode.x || 0) + 36,
+                      y: (contextNode.y || 0) + 36,
+                    });
+                    setContextMenu(null);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                >
+                  <Unlink className="w-3.5 h-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                  스냅 해제
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const linkId = generateId('symlink');
+                  const targetId = contextNode.isSymbolicLink
+                    ? (contextNode.symbolicTargetId || contextNode.id)
+                    : contextNode.id;
+                  storeInstance.addNode({
+                    ...contextNode,
+                    id: linkId,
+                    subcanvasId: store.currentSubcanvasId ?? null,
+                    x: (contextNode.x || 100) + 40,
+                    y: (contextNode.y || 100) + 40,
+                    isSymbolicLink: true,
+                    symbolicTargetId: targetId,
+                  });
+                  setContextMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              >
+                <LinkIcon className="w-3.5 h-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                심볼릭 링크 복사
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  storeInstance.addNode({
+                    ...contextNode,
+                    id: generateId('block'),
+                    x: (contextNode.x || 100) + 30,
+                    y: (contextNode.y || 100) + 30,
+                    title: `${contextNode.title || '블럭'} (복사본)`,
+                    isSymbolicLink: false,
+                    symbolicTargetId: undefined,
+                  });
+                  setContextMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              >
+                <Copy className="w-3.5 h-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                독립 복제
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  storeInstance.stashToVault(contextNode.id);
+                  toast.info('블럭을 보관함에 넣었습니다.', {
+                    action: {
+                      label: '실행 취소',
+                      onClick: () => storeInstance.undo(),
+                    },
+                  });
+                  setContextMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              >
+                <Archive className="w-3.5 h-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                보관함에 넣기
+              </button>
+              <div className="my-1 h-px bg-[var(--border-subtle)]" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  storeInstance.removeNode(contextNode.id);
+                  toast.success('블럭이 삭제되었습니다.', {
+                    action: {
+                      label: '실행 취소',
+                      onClick: () => storeInstance.undo(),
+                    },
+                  });
+                  setContextMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] text-xs font-medium text-[var(--danger-ink)] hover:bg-[var(--danger-soft)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                블럭 삭제
+              </button>
+            </>
+          )}
+
+          {contextMenu.kind === 'edge' && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                storeInstance.removeEdge(contextMenu.edgeId);
+                toast.success('연결선이 끊어졌습니다.', {
+                  action: {
+                    label: '실행 취소',
+                    onClick: () => storeInstance.undo(),
+                  },
+                });
+                setContextMenu(null);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[4px] text-xs font-medium text-[var(--danger-ink)] hover:bg-[var(--danger-soft)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            >
+              <Unlink className="w-3.5 h-3.5" aria-hidden="true" />
+              연결 끊기
+            </button>
+          )}
+        </div>
+      )}
     </main>
   );
 }
-
