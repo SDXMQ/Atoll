@@ -132,6 +132,9 @@ export interface IAtollStore {
   addNode(node: AtollNode): void;
   removeNode(nodeId: string): void;
   updateNodePosition(nodeId: string, x: number, y: number): void;
+  updateNodeGeometrySilently?(
+    updates: Record<string, Partial<Pick<AtollNode, 'x' | 'y' | 'width' | 'height'>>>
+  ): void;
   addEdge(edge: AtollEdge): void;
   removeEdge(edgeId: string): void;
   combineToStack(stackId: string, nodeIds: string[]): void;

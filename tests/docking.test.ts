@@ -3,6 +3,8 @@ import {
   calculateAABBDockSnap,
   calculate4WayCenterSnap,
   areRectsDocked,
+  getDockSide,
+  reflowDockedCluster,
   rerouteEdgesOnDock,
   getBestAvailableOuterPort,
   Rect,
@@ -425,6 +427,126 @@ describe('AABB Magnet Dock Snap Math (calculateAABBDockSnap)', () => {
         expect(updatedEdges.length).toBe(1);
         expect(updatedEdges[0].id).toBe('edge-external');
       });
+    });
+  });
+
+  describe('Dynamic Cluster Reflow on Box Resize (getDockSide & reflowDockedCluster)', () => {
+    it('pushes bottom-docked neighbor down and re-centers right/left neighbors vertically when height grows', () => {
+      const prevRects: Record<string, Rect> = {
+        center: { x: 200, y: 200, width: 260, height: 120 },
+        bottom: { x: 200, y: 320, width: 260, height: 100 },
+        right: { x: 460, y: 220, width: 200, height: 80 }, // vertically centered at y = 200 + (120-80)/2 = 220
+        left: { x: 0, y: 220, width: 200, height: 80 },
+      };
+
+      expect(getDockSide(prevRects.center, prevRects.bottom)).toBe('bottom');
+      expect(getDockSide(prevRects.center, prevRects.right)).toBe('right');
+      expect(getDockSide(prevRects.center, prevRects.left)).toBe('left');
+
+      const moved = reflowDockedCluster('center', prevRects, {
+        x: 200,
+        y: 200,
+        width: 260,
+        height: 220, // +100px taller
+      });
+
+      expect(moved.bottom).toEqual({ x: 200, y: 420 }); // 200 + 220
+      expect(moved.right).toEqual({ x: 460, y: 270 }); // 200 + (220 - 80) / 2
+      expect(moved.left).toEqual({ x: 0, y: 270 });
+    });
+
+    it('pulls bottom-docked neighbor back up flush when height shrinks', () => {
+      const prevRects: Record<string, Rect> = {
+        center: { x: 100, y: 100, width: 260, height: 240 },
+        bottom: { x: 100, y: 340, width: 260, height: 100 },
+      };
+
+      const moved = reflowDockedCluster('center', prevRects, {
+        x: 100,
+        y: 100,
+        width: 260,
+        height: 140,
+      });
+
+      expect(moved.bottom).toEqual({ x: 100, y: 240 });
+    });
+
+    it('pushes/pulls right-docked neighbor and re-centers top/bottom neighbors horizontally when width changes', () => {
+      const prevRects: Record<string, Rect> = {
+        center: { x: 200, y: 200, width: 260, height: 140 },
+        right: { x: 460, y: 220, width: 200, height: 100 },
+        top: { x: 230, y: 100, width: 200, height: 100 }, // centered: 200 + (260-200)/2 = 230
+        bottom: { x: 230, y: 340, width: 200, height: 100 },
+      };
+
+      const grown = reflowDockedCluster('center', prevRects, {
+        x: 200,
+        y: 200,
+        width: 460,
+        height: 140,
+      });
+      expect(grown.right).toEqual({ x: 660, y: 220 });
+      expect(grown.top).toEqual({ x: 330, y: 100 }); // 200 + (460 - 200) / 2
+      expect(grown.bottom).toEqual({ x: 330, y: 340 });
+
+      const prevGrown: Record<string, Rect> = {
+        center: { x: 200, y: 200, width: 460, height: 140 },
+        right: { x: 660, y: 220, width: 200, height: 100 },
+        top: { x: 330, y: 100, width: 200, height: 100 },
+        bottom: { x: 330, y: 340, width: 200, height: 100 },
+      };
+      const shrunk = reflowDockedCluster('center', prevGrown, {
+        x: 200,
+        y: 200,
+        width: 260,
+        height: 140,
+      });
+      expect(shrunk.right).toEqual({ x: 460, y: 220 });
+      expect(shrunk.top).toEqual({ x: 230, y: 100 });
+      expect(shrunk.bottom).toEqual({ x: 230, y: 340 });
+    });
+
+    it('propagates transitively through multi-hop chains (A -> B -> C) without overlap or detachment', () => {
+      const prevRects: Record<string, Rect> = {
+        a: { x: 0, y: 0, width: 200, height: 100 },
+        b: { x: 0, y: 100, width: 200, height: 100 },
+        c: { x: 0, y: 200, width: 200, height: 100 },
+        d: { x: 200, y: 200, width: 200, height: 100 },
+      };
+
+      const moved = reflowDockedCluster('a', prevRects, {
+        x: 0,
+        y: 0,
+        width: 300,
+        height: 180,
+      });
+
+      expect(moved.b).toEqual({ x: 50, y: 180 });
+      expect(moved.c).toEqual({ x: 50, y: 280 });
+      expect(moved.d).toEqual({ x: 250, y: 280 });
+    });
+
+    it('terminates cleanly on a closed 2x2 docked grid and leaves undocked blocks untouched', () => {
+      const prevRects: Record<string, Rect> = {
+        tl: { x: 0, y: 0, width: 200, height: 100 },
+        tr: { x: 200, y: 0, width: 200, height: 100 },
+        bl: { x: 0, y: 100, width: 200, height: 100 },
+        br: { x: 200, y: 100, width: 200, height: 100 },
+        far: { x: 900, y: 900, width: 260, height: 140 },
+      };
+
+      const moved = reflowDockedCluster('tl', prevRects, {
+        x: 0,
+        y: 0,
+        width: 280,
+        height: 160,
+      });
+
+      expect(moved.tr).toEqual({ x: 280, y: 30 });
+      expect(moved.bl).toEqual({ x: 40, y: 160 });
+      // `tr` is visited before `bl` in BFS, so `br` stays flush below `tr` without overlapping `tl` or `bl`
+      expect(moved.br).toEqual({ x: 280, y: 130 });
+      expect(moved.far).toBeUndefined();
     });
   });
 });

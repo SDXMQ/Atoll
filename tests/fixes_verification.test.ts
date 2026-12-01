@@ -1161,4 +1161,265 @@ describe('Fixes Verification Test Suite', () => {
       window.matchMedia = originalMatchMedia;
     }
   });
+
+  it('Image block renders uncropped (w-full h-auto without max-h-36 or object-cover)', async () => {
+    globalStore.resetToDefault();
+    const imgNode: AtollNode = {
+      id: 'uncropped-img-node',
+      type: 'image',
+      x: 50,
+      y: 50,
+      width: 260,
+      height: 180,
+      title: 'Full Ratio Image',
+      content: 'https://example.com/tall-image.png',
+      metadata: { mediaUrl: 'https://example.com/tall-image.png' },
+    };
+    globalStore.addNode(imgNode);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        React.createElement(
+          ReactFlowProvider,
+          null,
+          React.createElement(CustomNode, {
+            id: 'uncropped-img-node',
+            data: imgNode as any,
+            selected: false,
+          })
+        )
+      );
+    });
+
+    const imgEl = container.querySelector('img') as HTMLImageElement;
+    expect(imgEl).not.toBeNull();
+    expect(imgEl.className).toContain('w-full');
+    expect(imgEl.className).toContain('h-auto');
+    expect(imgEl.className).not.toContain('object-cover');
+    expect(imgEl.parentElement?.className).not.toContain('max-h-36');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('Memo and code textareas include nowheel and auto-grow without polluting undo before blur', async () => {
+    globalStore.resetToDefault();
+    const memoNode: AtollNode = {
+      id: 'autogrow-memo-node',
+      type: 'memo',
+      x: 50,
+      y: 50,
+      width: 260,
+      height: 120,
+      title: 'Long Note',
+      content: 'line 1',
+    };
+    const codeNode: AtollNode = {
+      id: 'autogrow-code-node',
+      type: 'code',
+      x: 400,
+      y: 50,
+      width: 280,
+      height: 260,
+      title: 'Long Code',
+      content: 'const x = 1;\nconst y = 2;',
+    };
+    globalStore.addNode(memoNode);
+    globalStore.addNode(codeNode);
+    globalStore.clearHistory();
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        React.createElement(
+          ReactFlowProvider,
+          null,
+          React.createElement(
+            React.Fragment,
+            null,
+            React.createElement(CustomNode, {
+              id: 'autogrow-memo-node',
+              data: memoNode as any,
+              selected: false,
+            }),
+            React.createElement(CustomNode, {
+              id: 'autogrow-code-node',
+              data: codeNode as any,
+              selected: false,
+            })
+          )
+        )
+      );
+    });
+
+    const codeTextarea = container.querySelector('#node-code-autogrow-code-node') as HTMLTextAreaElement;
+    expect(codeTextarea).not.toBeNull();
+    expect(codeTextarea.className).toContain('nowheel');
+
+    const contentP = container.querySelector('p');
+    await act(async () => {
+      contentP?.click();
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+
+    const memoTextarea = container.querySelector('#node-content-autogrow-memo-node') as HTMLTextAreaElement;
+    expect(memoTextarea).not.toBeNull();
+    expect(memoTextarea.className).toContain('nowheel');
+    expect(memoTextarea.className).toContain('overflow-hidden');
+
+    Object.defineProperty(memoTextarea, 'scrollHeight', {
+      configurable: true,
+      get: () => 240,
+    });
+
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      'value'
+    )?.set;
+    await act(async () => {
+      setter?.call(memoTextarea, '1\n2\n3\n4\n5\n6\n7\n8\n9\n10');
+      memoTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+      memoTextarea.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    expect(memoTextarea.style.height).toBe('240px');
+    expect(globalStore.canUndo()).toBe(false);
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('Box expand button toggles customWidth/isExpanded, drag-resize reflows docked neighbor in one undoable batch, and updateNodeGeometrySilently skips undo history', async () => {
+    globalStore.resetToDefault();
+    const topNode: AtollNode = {
+      id: 'resize-top',
+      type: 'memo',
+      x: 100,
+      y: 100,
+      width: 260,
+      height: 140,
+      title: 'Top Block',
+      content: 'Content',
+    };
+    const bottomNode: AtollNode = {
+      id: 'resize-bottom',
+      type: 'memo',
+      x: 100,
+      y: 240, // Docked flush below topNode (100 + 140 = 240)
+      width: 260,
+      height: 100,
+      title: 'Docked Bottom',
+      content: 'Follow me',
+    };
+    globalStore.addNode(topNode);
+    globalStore.addNode(bottomNode);
+    globalStore.clearHistory();
+
+    // 1. Silent geometry update does not push undo history
+    globalStore.updateNodeGeometrySilently?.({
+      'resize-bottom': { x: 100, y: 240, width: 260, height: 100 },
+    });
+    expect(globalStore.canUndo()).toBe(false);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const renderTop = async (node: AtollNode) => {
+      await act(async () => {
+        root.render(
+          React.createElement(
+            ReactFlowProvider,
+            null,
+            React.createElement(CustomNode, {
+              id: 'resize-top',
+              data: node as any,
+              selected: true,
+            })
+          )
+        );
+      });
+    };
+
+    await renderTop(topNode);
+
+    // 2. Expand & collapse toggle
+    const expandBtn = container.querySelector('button[aria-label="박스 확대"]') as HTMLButtonElement;
+    expect(expandBtn).not.toBeNull();
+    await act(async () => {
+      expandBtn.click();
+    });
+
+    const expandedTop = globalStore.getState().nodes['resize-top'];
+    expect(expandedTop.metadata?.isExpanded).toBe(true);
+    expect(expandedTop.metadata?.customWidth).toBe(560);
+    expect(expandedTop.width).toBe(560);
+
+    await renderTop(expandedTop);
+    const collapseBtn = container.querySelector(
+      'button[aria-label="박스 원래 크기로 축소"]'
+    ) as HTMLButtonElement;
+    expect(collapseBtn).not.toBeNull();
+    await act(async () => {
+      collapseBtn.click();
+    });
+
+    const collapsedTop = globalStore.getState().nodes['resize-top'];
+    expect(collapsedTop.metadata?.isExpanded).toBe(false);
+    expect(collapsedTop.width).toBe(260);
+
+    // 3. Drag corner resize handle -> resizes topNode AND reflows bottomNode in a single undoable batch
+    await renderTop(collapsedTop);
+    globalStore.clearHistory();
+
+    const resizeHandle = container.querySelector('[data-resize-handle="true"]') as HTMLButtonElement;
+    expect(resizeHandle).not.toBeNull();
+
+    const createPtrEvent = (type: string, clientX: number, clientY: number) =>
+      typeof PointerEvent !== 'undefined'
+        ? new PointerEvent(type, { clientX, clientY, bubbles: true })
+        : new MouseEvent(type, { clientX, clientY, bubbles: true });
+
+    await act(async () => {
+      resizeHandle.dispatchEvent(createPtrEvent('pointerdown', 0, 0));
+    });
+    await act(async () => {
+      window.dispatchEvent(createPtrEvent('pointermove', 100, 80));
+    });
+    await act(async () => {
+      window.dispatchEvent(createPtrEvent('pointerup', 100, 80));
+    });
+
+    const resizedTop = globalStore.getState().nodes['resize-top'];
+    const movedBottom = globalStore.getState().nodes['resize-bottom'];
+    expect(resizedTop.width).toBe(360);
+    expect(resizedTop.height).toBe(220);
+    expect(resizedTop.metadata?.customWidth).toBe(360);
+    expect(resizedTop.metadata?.customMinHeight).toBe(220);
+    // Bottom block re-centered horizontally (100 + (360 - 260) / 2 = 150) & pushed down (100 + 220 = 320)
+    expect(movedBottom.x).toBe(150);
+    expect(movedBottom.y).toBe(320);
+
+    // Single undo restores both top block size and bottom block position
+    expect(globalStore.undo()).toBe(true);
+    expect(globalStore.getState().nodes['resize-top'].width).toBe(260);
+    expect(globalStore.getState().nodes['resize-bottom'].x).toBe(100);
+    expect(globalStore.getState().nodes['resize-bottom'].y).toBe(240);
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

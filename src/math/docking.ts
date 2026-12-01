@@ -345,17 +345,173 @@ function computeVerticalAlignment(
  * Determines whether two rectangles are physically docked/touching along their edges.
  */
 export function areRectsDocked(rectA: Rect, rectB: Rect, tolerance: number = 4): boolean {
+  return getDockSide(rectA, rectB, tolerance) !== null;
+}
+
+/**
+ * Returns the side of `parentRect` on which `childRect` is physically docked/touching,
+ * or `null` if they do not share an overlapping touching edge within `tolerance`.
+ */
+export function getDockSide(
+  parentRect: Rect,
+  childRect: Rect,
+  tolerance: number = 6
+): DockSide | null {
   const verticalOverlap =
-    Math.max(rectA.y, rectB.y) < Math.min(rectA.y + rectA.height, rectB.y + rectB.height);
-  const touchRight = Math.abs(rectA.x + rectA.width - rectB.x) <= tolerance && verticalOverlap;
-  const touchLeft = Math.abs(rectA.x - (rectB.x + rectB.width)) <= tolerance && verticalOverlap;
+    Math.max(parentRect.y, childRect.y) <
+    Math.min(parentRect.y + parentRect.height, childRect.y + childRect.height);
+
+  if (verticalOverlap) {
+    if (Math.abs(parentRect.x + parentRect.width - childRect.x) <= tolerance) {
+      return 'right';
+    }
+    if (Math.abs(parentRect.x - (childRect.x + childRect.width)) <= tolerance) {
+      return 'left';
+    }
+  }
 
   const horizontalOverlap =
-    Math.max(rectA.x, rectB.x) < Math.min(rectA.x + rectA.width, rectB.x + rectB.width);
-  const touchBottom = Math.abs(rectA.y + rectA.height - rectB.y) <= tolerance && horizontalOverlap;
-  const touchTop = Math.abs(rectA.y - (rectB.y + rectB.height)) <= tolerance && horizontalOverlap;
+    Math.max(parentRect.x, childRect.x) <
+    Math.min(parentRect.x + parentRect.width, childRect.x + childRect.width);
 
-  return touchRight || touchLeft || touchBottom || touchTop;
+  if (horizontalOverlap) {
+    if (Math.abs(parentRect.y + parentRect.height - childRect.y) <= tolerance) {
+      return 'bottom';
+    }
+    if (Math.abs(parentRect.y - (childRect.y + childRect.height)) <= tolerance) {
+      return 'top';
+    }
+  }
+
+  return null;
+}
+
+function computeCrossAxisCoord(
+  prevParentStart: number,
+  prevParentSize: number,
+  nextParentStart: number,
+  nextParentSize: number,
+  prevChildStart: number,
+  childSize: number,
+  tolerance: number
+): number {
+  const prevChildCenter = prevChildStart + childSize / 2;
+  const prevParentCenter = prevParentStart + prevParentSize / 2;
+
+  if (Math.abs(prevChildCenter - prevParentCenter) <= tolerance) {
+    return nextParentStart + (nextParentSize - childSize) / 2;
+  }
+  if (Math.abs(prevChildStart - prevParentStart) <= tolerance) {
+    return nextParentStart;
+  }
+  if (Math.abs(prevChildStart + childSize - (prevParentStart + prevParentSize)) <= tolerance) {
+    return nextParentStart + nextParentSize - childSize;
+  }
+  return prevChildStart + (nextParentStart - prevParentStart);
+}
+
+/**
+ * Propagates size/position changes of `resizedId` through all transitively docked
+ * neighbor blocks (via BFS) so snapped neighbors stay flush and properly aligned
+ * without overlapping or detaching when a card grows or shrinks.
+ */
+export function reflowDockedCluster(
+  resizedId: string,
+  prevRects: Record<string, Rect>,
+  nextRect: Rect,
+  tolerance: number = 6
+): Record<string, { x: number; y: number }> {
+  if (!prevRects[resizedId]) {
+    return {};
+  }
+
+  const visited = new Set<string>([resizedId]);
+  const queue: string[] = [resizedId];
+  const currentRects: Record<string, Rect> = {
+    ...prevRects,
+    [resizedId]: nextRect,
+  };
+  const moved: Record<string, { x: number; y: number }> = {};
+  const allIds = Object.keys(prevRects);
+
+  while (queue.length > 0) {
+    const u = queue.shift()!;
+    const prevU = prevRects[u];
+    const nextU = currentRects[u];
+
+    for (const v of allIds) {
+      if (visited.has(v)) continue;
+      const prevV = prevRects[v];
+      const side = getDockSide(prevU, prevV, tolerance);
+      if (!side) continue;
+
+      let nx = prevV.x;
+      let ny = prevV.y;
+
+      if (side === 'bottom') {
+        nx = computeCrossAxisCoord(
+          prevU.x,
+          prevU.width,
+          nextU.x,
+          nextU.width,
+          prevV.x,
+          prevV.width,
+          tolerance
+        );
+        ny = nextU.y + nextU.height;
+      } else if (side === 'top') {
+        nx = computeCrossAxisCoord(
+          prevU.x,
+          prevU.width,
+          nextU.x,
+          nextU.width,
+          prevV.x,
+          prevV.width,
+          tolerance
+        );
+        ny = nextU.y - prevV.height;
+      } else if (side === 'right') {
+        nx = nextU.x + nextU.width;
+        ny = computeCrossAxisCoord(
+          prevU.y,
+          prevU.height,
+          nextU.y,
+          nextU.height,
+          prevV.y,
+          prevV.height,
+          tolerance
+        );
+      } else if (side === 'left') {
+        nx = nextU.x - prevV.width;
+        ny = computeCrossAxisCoord(
+          prevU.y,
+          prevU.height,
+          nextU.y,
+          nextU.height,
+          prevV.y,
+          prevV.height,
+          tolerance
+        );
+      }
+
+      nx = Math.round(nx);
+      ny = Math.round(ny);
+
+      visited.add(v);
+      currentRects[v] = {
+        ...prevV,
+        x: nx,
+        y: ny,
+      };
+      queue.push(v);
+
+      if (Math.abs(nx - prevV.x) >= 0.5 || Math.abs(ny - prevV.y) >= 0.5) {
+        moved[v] = { x: nx, y: ny };
+      }
+    }
+  }
+
+  return moved;
 }
 
 /**

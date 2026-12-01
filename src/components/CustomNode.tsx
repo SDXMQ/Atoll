@@ -19,6 +19,8 @@ import {
   FolderOpen,
   Share2,
   Unlink,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import {
   defaultStorageManager,
@@ -31,7 +33,8 @@ import {
   usePrefersReducedMotion,
 } from '../hooks/useAccessibilityPrefs';
 import { AtollNode, PortPosition } from '../state/types';
-import { areRectsDocked, Rect } from '../math/docking';
+import { areRectsDocked, reflowDockedCluster, Rect } from '../math/docking';
+import { getGlobalFlowInstance, setActiveResizingNodeId } from '../utils/canvasViewport';
 import { isOversizedDataUrl } from '../storage/contentHash';
 import { generateId } from '../utils/id';
 import { getSafeYoutubeEmbedUrl, sanitizeHttpUrl } from '../utils/url';
@@ -55,6 +58,52 @@ import {
   DropdownMenuLabel,
 } from './ui/dropdown-menu';
 import { toast } from 'sonner';
+
+const MIN_NODE_WIDTH = 200;
+const MAX_NODE_WIDTH = 1200;
+const MIN_NODE_HEIGHT = 84;
+const MAX_NODE_HEIGHT = 1400;
+const EXPANDED_NODE_WIDTH = 560;
+
+function measureDomNodeSize(
+  nodeId: string,
+  fallbackW: number,
+  fallbackH: number,
+  cardEl?: HTMLElement | null
+): { width: number; height: number } {
+  if (typeof document !== 'undefined') {
+    const wrapper =
+      (cardEl?.closest('.react-flow__node') as HTMLElement | null) ||
+      (document.querySelector(`.react-flow__node[data-id="${nodeId}"]`) as HTMLElement | null);
+    const targetEl = (wrapper?.querySelector('.group') as HTMLElement | null) || cardEl || wrapper;
+    if (targetEl && (targetEl.offsetWidth > 0 || targetEl.offsetHeight > 0)) {
+      return {
+        width: targetEl.offsetWidth || fallbackW,
+        height: targetEl.offsetHeight || fallbackH,
+      };
+    }
+  }
+  return { width: fallbackW, height: fallbackH };
+}
+
+function collectActiveNodeRects(
+  allNodes: Record<string, AtollNode>,
+  subcanvasId: string | null | undefined
+): Record<string, Rect> {
+  const rects: Record<string, Rect> = {};
+  const targetSub = subcanvasId ?? null;
+  for (const n of Object.values(allNodes)) {
+    if ((n.subcanvasId ?? null) !== targetSub) continue;
+    const size = measureDomNodeSize(n.id, n.width || (n.type === 'code' ? 280 : 260), n.height || 140);
+    rects[n.id] = {
+      x: n.x || 0,
+      y: n.y || 0,
+      width: size.width,
+      height: size.height,
+    };
+  }
+  return rects;
+}
 
 function formatSandboxOutput(val: unknown): string {
   if (val === undefined) return 'undefined';
@@ -116,6 +165,11 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   const [isEditingContent, setIsEditingContent] = useState(false);
   const [content, setContent] = useState(effectiveContent);
   const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const codeTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Live box resize preview state
+  const [liveSize, setLiveSize] = useState<{ width: number; minHeight: number | null } | null>(null);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
 
   // Click timing debounce ref (단일 클릭 편집 vs 더블클릭 세부페이지 이동 분기)
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -248,8 +302,47 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       if (clickTimerRef.current) {
         clearTimeout(clickTimerRef.current);
       }
+      resizeCleanupRef.current?.();
     };
   }, []);
+
+  const customWidth =
+    typeof nodeData.metadata?.customWidth === 'number' ? nodeData.metadata.customWidth : null;
+  const customMinHeight =
+    typeof nodeData.metadata?.customMinHeight === 'number'
+      ? nodeData.metadata.customMinHeight
+      : null;
+  const boxWidth = liveSize
+    ? liveSize.width
+    : customWidth !== null
+      ? Math.min(MAX_NODE_WIDTH, Math.max(MIN_NODE_WIDTH, customWidth))
+      : undefined;
+  const boxMinHeight = liveSize
+    ? (liveSize.minHeight ?? undefined)
+    : customMinHeight !== null
+      ? Math.min(MAX_NODE_HEIGHT, Math.max(MIN_NODE_HEIGHT, customMinHeight))
+      : undefined;
+  const isExpanded =
+    Boolean(nodeData.metadata?.isExpanded) || (boxWidth !== undefined && boxWidth >= 480);
+
+  // Auto-grow memo textarea with content without scrolling lock
+  useEffect(() => {
+    if (!isEditingContent || !isDesktopViewport) return;
+    const el = contentTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(68, el.scrollHeight)}px`;
+  }, [isEditingContent, isDesktopViewport, content, boxWidth, boxMinHeight]);
+
+  // Auto-grow code sandbox textarea up to sensible viewport cap
+  useEffect(() => {
+    if (nodeData.type !== 'code') return;
+    const el = codeTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const cap = boxMinHeight ? Math.max(420, boxMinHeight - 160) : 420;
+    el.style.height = `${Math.min(Math.max(84, el.scrollHeight), cap)}px`;
+  }, [nodeData.type, content, boxWidth, boxMinHeight]);
 
   const syncAcrossSymbolicLinks = (updater: (node: AtollNode) => AtollNode) => {
     storeInstance.batch(() => {
@@ -438,7 +531,8 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       target.closest('input') ||
       target.closest('textarea') ||
       target.closest('button') ||
-      target.closest('.react-flow__handle')
+      target.closest('.react-flow__handle') ||
+      target.closest('[data-resize-handle]')
     ) {
       return;
     }
@@ -783,6 +877,274 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     });
   };
 
+  const handleToggleExpand = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const latestNodes = storeInstance.getState().nodes;
+    const currentSelf = latestNodes[id] ?? nodeData;
+    const currSize = measureDomNodeSize(
+      id,
+      currentSelf.width || (currentSelf.type === 'code' ? 280 : 260),
+      currentSelf.height || 140,
+      cardRef.current
+    );
+
+    const nextMeta: Record<string, unknown> = { ...(currentSelf.metadata ?? {}) };
+    let targetWidth: number;
+
+    if (!isExpanded) {
+      targetWidth = Math.min(
+        MAX_NODE_WIDTH,
+        Math.max(EXPANDED_NODE_WIDTH, Math.round(currSize.width) + 240)
+      );
+      if (customWidth !== null) {
+        nextMeta.prevCustomWidth = customWidth;
+      } else {
+        delete nextMeta.prevCustomWidth;
+      }
+      if (customMinHeight !== null) {
+        nextMeta.prevCustomMinHeight = customMinHeight;
+      } else {
+        delete nextMeta.prevCustomMinHeight;
+      }
+      nextMeta.customWidth = targetWidth;
+      nextMeta.isExpanded = true;
+    } else {
+      const prevW =
+        typeof currentSelf.metadata?.prevCustomWidth === 'number'
+          ? currentSelf.metadata.prevCustomWidth
+          : undefined;
+      const prevMinH =
+        typeof currentSelf.metadata?.prevCustomMinHeight === 'number'
+          ? currentSelf.metadata.prevCustomMinHeight
+          : undefined;
+      targetWidth = prevW ?? (currentSelf.type === 'code' ? 280 : 260);
+      nextMeta.isExpanded = false;
+      if (prevW !== undefined) {
+        nextMeta.customWidth = prevW;
+      } else {
+        delete nextMeta.customWidth;
+      }
+      if (prevMinH !== undefined) {
+        nextMeta.customMinHeight = prevMinH;
+      } else {
+        delete nextMeta.customMinHeight;
+      }
+      delete nextMeta.prevCustomWidth;
+      delete nextMeta.prevCustomMinHeight;
+    }
+
+    storeInstance.addNode({
+      ...currentSelf,
+      id,
+      width: targetWidth,
+      subcanvasId: currentSelf.subcanvasId ?? null,
+      metadata: nextMeta,
+    });
+  };
+
+  const handleResizeHandleDoubleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const currentSelf = storeInstance.getState().nodes[id] ?? nodeData;
+    const nextMeta: Record<string, unknown> = { ...(currentSelf.metadata ?? {}) };
+    delete nextMeta.customWidth;
+    delete nextMeta.customMinHeight;
+    delete nextMeta.prevCustomWidth;
+    delete nextMeta.prevCustomMinHeight;
+    nextMeta.isExpanded = false;
+
+    storeInstance.addNode({
+      ...currentSelf,
+      id,
+      width: currentSelf.type === 'code' ? 280 : 260,
+      subcanvasId: currentSelf.subcanvasId ?? null,
+      metadata: nextMeta,
+    });
+  };
+
+  const handleResizePointerDown = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    resizeCleanupRef.current?.();
+
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    const latestAllNodes = storeInstance.getState().nodes;
+    const currentSelf = latestAllNodes[id] ?? nodeData;
+
+    const startSize = measureDomNodeSize(
+      id,
+      currentSelf.width || (currentSelf.type === 'code' ? 280 : 260),
+      currentSelf.height || 140,
+      cardRef.current
+    );
+    const startW = startSize.width;
+    const startH = startSize.height;
+
+    const startRects = collectActiveNodeRects(latestAllNodes, currentSelf.subcanvasId);
+    startRects[id] = {
+      x: currentSelf.x || 0,
+      y: currentSelf.y || 0,
+      width: startW,
+      height: startH,
+    };
+
+    // Protect entire docked cluster from incoming snapshots during live resize
+    const clusterIds = new Set<string>([id]);
+    const queue = [id];
+    const allStartIds = Object.keys(startRects);
+    while (queue.length > 0) {
+      const currId = queue.shift()!;
+      for (const otherId of allStartIds) {
+        if (!clusterIds.has(otherId) && areRectsDocked(startRects[currId], startRects[otherId], 6)) {
+          clusterIds.add(otherId);
+          queue.push(otherId);
+        }
+      }
+    }
+    defaultStorageManager.setDraggingNodes(Array.from(clusterIds));
+    setActiveResizingNodeId(id);
+
+    const zoom = getGlobalFlowInstance()?.getViewport().zoom || 1;
+    let latestW = startW;
+    let latestMinH = startH;
+    let rafId = 0;
+
+    const applyLiveReflow = () => {
+      const flow = getGlobalFlowInstance();
+      if (!flow) return;
+      const measured = measureDomNodeSize(id, latestW, latestMinH, cardRef.current);
+      const actualW = Math.max(latestW, measured.width === startW ? latestW : measured.width);
+      const actualH = Math.max(latestMinH, measured.height === startH ? latestMinH : measured.height);
+      const moved = reflowDockedCluster(
+        id,
+        startRects,
+        {
+          x: startRects[id].x,
+          y: startRects[id].y,
+          width: actualW,
+          height: actualH,
+        },
+        6
+      );
+
+      flow.setNodes((nds) =>
+        nds.map((n) => {
+          if (moved[n.id]) {
+            return { ...n, position: moved[n.id] };
+          }
+          if (n.id !== id && startRects[n.id]) {
+            return { ...n, position: { x: startRects[n.id].x, y: startRects[n.id].y } };
+          }
+          return n;
+        })
+      );
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      latestW = Math.round(
+        Math.min(MAX_NODE_WIDTH, Math.max(MIN_NODE_WIDTH, startW + (ev.clientX - startClientX) / zoom))
+      );
+      latestMinH = Math.round(
+        Math.min(MAX_NODE_HEIGHT, Math.max(MIN_NODE_HEIGHT, startH + (ev.clientY - startClientY) / zoom))
+      );
+      setLiveSize({ width: latestW, minHeight: latestMinH });
+
+      if (typeof requestAnimationFrame === 'function') {
+        if (!rafId) {
+          rafId = requestAnimationFrame(() => {
+            rafId = 0;
+            applyLiveReflow();
+          });
+        }
+      } else {
+        applyLiveReflow();
+      }
+    };
+
+    const cleanup = () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
+      }
+      if (rafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      resizeCleanupRef.current = null;
+    };
+
+    const onPointerUp = () => {
+      cleanup();
+
+      const finalW = latestW;
+      const domH = cardRef.current?.offsetHeight || 0;
+      const finalH = domH > 0 ? Math.max(latestMinH, domH) : latestMinH;
+
+      const moved = reflowDockedCluster(
+        id,
+        startRects,
+        {
+          x: startRects[id].x,
+          y: startRects[id].y,
+          width: finalW,
+          height: finalH,
+        },
+        6
+      );
+
+      storeInstance.batch(() => {
+        const latestNodes = storeInstance.getState().nodes;
+        const latestSelf = latestNodes[id] ?? currentSelf;
+        storeInstance.addNode({
+          ...latestSelf,
+          id,
+          width: finalW,
+          height: finalH,
+          subcanvasId: latestSelf.subcanvasId ?? null,
+          metadata: {
+            ...latestSelf.metadata,
+            customWidth: finalW,
+            customMinHeight: latestMinH,
+            isExpanded: finalW >= 480,
+          },
+        });
+
+        for (const [neighborId, pos] of Object.entries(moved)) {
+          const neighbor = latestNodes[neighborId];
+          if (neighbor) {
+            storeInstance.addNode({
+              ...neighbor,
+              x: pos.x,
+              y: pos.y,
+              subcanvasId: neighbor.subcanvasId ?? null,
+            });
+          }
+        }
+      });
+
+      setLiveSize(null);
+      setActiveResizingNodeId(null);
+      defaultStorageManager.setDraggingNodes([]);
+      if (typeof window !== 'undefined') {
+        (window as any).__atoll_last_drag_time = Date.now();
+      }
+    };
+
+    resizeCleanupRef.current = () => {
+      cleanup();
+      setLiveSize(null);
+      setActiveResizingNodeId(null);
+      defaultStorageManager.setDraggingNodes([]);
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
+    }
+  };
+
   const getNodeIcon = () => {
     switch (nodeData.type) {
       case 'image':
@@ -817,6 +1179,22 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       <Unlink className="w-3.5 h-3.5" aria-hidden="true" />
     </button>
   ) : null;
+
+  const expandButton = (
+    <button
+      type="button"
+      onClick={handleToggleExpand}
+      title={isExpanded ? '원래 크기로 축소' : '박스 확대'}
+      aria-label={isExpanded ? '박스 원래 크기로 축소' : '박스 확대'}
+      className="hit-target-expand w-7 h-7 rounded-[3px] inline-flex items-center justify-center hover:bg-[var(--surface-hover)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+    >
+      {isExpanded ? (
+        <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
+      ) : (
+        <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+      )}
+    </button>
+  );
 
   const nodeOptionsMenu = (
     <DropdownMenu>
@@ -895,9 +1273,25 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     </DropdownMenu>
   );
 
+  const widthClass =
+    boxWidth !== undefined
+      ? ''
+      : nodeData.type === 'code'
+        ? 'w-[280px]'
+        : 'min-w-[220px] max-w-[340px]';
+
+  const cardStyle: React.CSSProperties | undefined =
+    boxWidth !== undefined || boxMinHeight !== undefined
+      ? {
+          ...(boxWidth !== undefined ? { width: `${boxWidth}px` } : {}),
+          ...(boxMinHeight !== undefined ? { minHeight: `${boxMinHeight}px` } : {}),
+        }
+      : undefined;
+
   return (
     <div
       ref={cardRef}
+      style={cardStyle}
       onPointerDown={(e) => {
         mouseStartPos.current = { x: e.clientX, y: e.clientY };
         hasMovedDuringClick.current = false;
@@ -912,9 +1306,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         }
       }}
       onDoubleClick={handleCardDoubleClick}
-      className={`group relative ${
-        nodeData.type === 'code' ? 'w-[280px]' : 'min-w-[220px] max-w-[340px]'
-      } p-3.5 bg-[var(--surface-elevated)] border rounded-[4px] shadow-2xs hover:shadow-xs transition-[border-color,box-shadow] duration-150 select-none ${
+      className={`group relative flex flex-col ${widthClass} p-3.5 bg-[var(--surface-elevated)] border rounded-[4px] shadow-2xs hover:shadow-xs transition-[border-color,box-shadow] duration-150 select-none ${
         selected
           ? 'border-[var(--accent-bg)] ring-2 ring-[var(--accent-soft)]'
           : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
@@ -1012,6 +1404,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
             }`}
           >
             {unlinkButton}
+            {expandButton}
             {nodeOptionsMenu}
           </div>
         )
@@ -1043,6 +1436,15 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 {unlinkButton}
               </span>
             )}
+            <span
+              className={`transition-opacity duration-150 ${
+                selected || isExpanded
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+              }`}
+            >
+              {expandButton}
+            </span>
             {nodeOptionsMenu}
           </div>
         </div>
@@ -1051,7 +1453,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       {/* Editable Title */}
       <div
         className={`mb-2 ${
-          isPlainMemo && !isEditingTitle ? (isDocked ? 'pr-16' : 'pr-8') : ''
+          isPlainMemo && !isEditingTitle ? (isDocked ? 'pr-24' : 'pr-16') : ''
         }`}
       >
         {isEditingTitle ? (
@@ -1105,9 +1507,13 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
       {/* Media: Image Block */}
       {nodeData.type === 'image' && (
-        <div className="mt-2 space-y-1.5">
+        <div className="mt-2 space-y-1.5 flex-1 flex flex-col">
           {mediaUrl ? (
-            <div className="rounded-[3px] overflow-hidden border border-[var(--border-subtle)] max-h-36 bg-[var(--surface-canvas)]">
+            <div
+              className={`rounded-[3px] overflow-hidden border border-[var(--border-subtle)] bg-[var(--surface-canvas)] ${
+                boxMinHeight !== undefined ? 'flex-1 flex items-center justify-center' : ''
+              }`}
+            >
               <img
                 src={mediaUrl}
                 alt={(() => {
@@ -1124,7 +1530,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                     ? '사용자가 추가한 캔버스 참고 이미지'
                     : `${rawAlt.trim()} - 사용자가 추가한 캔버스 참고 이미지`;
                 })()}
-                className="w-full h-full object-cover"
+                className="w-full h-auto block"
                 onError={() => {
                   toast.error('이미지를 불러오지 못했습니다.');
                 }}
@@ -1291,20 +1697,21 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         </div>
       )}
 
-      {/* Code Block: Fixed-Size Sandbox so execution never breaks magnetic snap geometry */}
+      {/* Code Block: Auto-growing Sandbox with Wheel Scroll & Dynamic Snap Reflow */}
       {nodeData.type === 'code' && (
-        <div className="mt-2 space-y-2">
+        <div className="mt-2 space-y-2 flex-1 flex flex-col">
           <label htmlFor={`node-code-${id}`} className="sr-only">
             자바스크립트 코드 편집
           </label>
           <textarea
+            ref={codeTextareaRef}
             id={`node-code-${id}`}
             name="codeContent"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             onBlur={() => saveContent(content)}
             placeholder="JS 코드 입력..."
-            className="nodrag nopan w-full h-[84px] p-2 text-xs font-mono bg-[var(--surface-canvas)] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] border border-[var(--border-subtle)] rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--focus-ring)] resize-none overflow-y-auto"
+            className="nodrag nopan nowheel w-full min-h-[84px] p-2 text-xs font-mono bg-[var(--surface-canvas)] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] border border-[var(--border-subtle)] rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--focus-ring)] resize-none overflow-y-auto"
             spellCheck={false}
           />
 
@@ -1335,7 +1742,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
             )}
           </div>
 
-          <div className="nodrag nopan select-text p-2 rounded-[3px] bg-[var(--surface-canvas)] border border-[var(--border-subtle)] text-[11px] font-mono h-[72px] overflow-y-auto space-y-1 text-[var(--ink-secondary)]">
+          <div className="nodrag nopan nowheel select-text p-2 rounded-[3px] bg-[var(--surface-canvas)] border border-[var(--border-subtle)] text-[11px] font-mono min-h-[60px] max-h-[240px] overflow-y-auto space-y-1 text-[var(--ink-secondary)]">
             {!runResult ? (
               <div className="text-[var(--ink-secondary)] italic">실행 결과가 여기에 표시됩니다...</div>
             ) : (
@@ -1370,7 +1777,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
       {/* Standard Text Note Block */}
       {(!nodeData.type || nodeData.type === 'memo') && (
-        <div className="mt-1">
+        <div className="mt-1 flex-1 flex flex-col">
           {/* Desktop inline editing mode */}
           {isEditingContent && isDesktopViewport ? (
             <div className="relative">
@@ -1390,7 +1797,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 }}
                 rows={3}
                 placeholder="메모를 입력해 주세요... (Enter: 줄바꿈, Ctrl/⌘+Enter: 저장)"
-                className="nodrag nopan w-full p-2 pr-9 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] bg-[var(--surface-canvas)] border border-[var(--border-subtle)] rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--focus-ring)] resize-y cursor-text"
+                className="nodrag nopan nowheel w-full p-2 pr-9 pb-8 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] bg-[var(--surface-canvas)] border border-[var(--border-subtle)] rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--focus-ring)] resize-none overflow-hidden cursor-text"
               />
               <button
                 type="button"
@@ -1627,6 +2034,35 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Bottom-Right Drag-to-Resize Handle */}
+      <button
+        type="button"
+        data-resize-handle="true"
+        onPointerDown={handleResizePointerDown}
+        onDoubleClick={handleResizeHandleDoubleClick}
+        onClick={(e) => e.stopPropagation()}
+        title="드래그하여 크기 조절 (더블클릭: 기본 크기)"
+        aria-label="박스 크기 조절"
+        className={`nodrag nopan absolute bottom-0.5 right-0.5 w-4 h-4 flex items-end justify-end p-0.5 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-nwse-resize z-20 transition-opacity duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-[2px] ${
+          selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+        }`}
+      >
+        <svg
+          width="10"
+          height="10"
+          viewBox="0 0 10 10"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M9 1L1 9M9 5L5 9"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+        </svg>
+      </button>
     </div>
   );
 }

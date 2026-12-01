@@ -1,6 +1,7 @@
 import type { ReactFlowInstance } from '@xyflow/react';
 
 let globalFlowInstance: ReactFlowInstance | null = null;
+let activeResizingNodeId: string | null = null;
 
 export function setGlobalFlowInstance(instance: ReactFlowInstance | null): void {
   globalFlowInstance = instance;
@@ -8,6 +9,14 @@ export function setGlobalFlowInstance(instance: ReactFlowInstance | null): void 
 
 export function getGlobalFlowInstance(): ReactFlowInstance | null {
   return globalFlowInstance;
+}
+
+export function setActiveResizingNodeId(nodeId: string | null): void {
+  activeResizingNodeId = nodeId;
+}
+
+export function getActiveResizingNodeId(): string | null {
+  return activeResizingNodeId;
 }
 
 let spawnCount = 0;

@@ -7,6 +7,7 @@ import {
   useNodesState,
   useEdgesState,
   Node,
+  NodeChange,
   Edge,
   Connection,
   ConnectionMode,
@@ -23,9 +24,15 @@ import {
 import { usePrefersDarkMode, usePrefersReducedMotion } from '../hooks/useAccessibilityPrefs';
 import { CustomNode } from './CustomNode';
 import { RemovableEdge } from './RemovableEdge';
-import { calculate4WayCenterSnap, areRectsDocked, rerouteEdgesOnDock, Rect } from '../math/docking';
-import { PortPosition } from '../state/types';
-import { setGlobalFlowInstance } from '../utils/canvasViewport';
+import {
+  calculate4WayCenterSnap,
+  areRectsDocked,
+  reflowDockedCluster,
+  rerouteEdgesOnDock,
+  Rect,
+} from '../math/docking';
+import { AtollNode, PortPosition } from '../state/types';
+import { getActiveResizingNodeId, setGlobalFlowInstance } from '../utils/canvasViewport';
 import { generateId } from '../utils/id';
 import {
   Archive,
@@ -83,11 +90,12 @@ function getNodeRect(node: Node): Rect {
     }
   }
 
+  const nodeData = node.data as Partial<AtollNode> | undefined;
   return {
     x: node.position.x,
     y: node.position.y,
-    width: domWidth || node.measured?.width || 260,
-    height: domHeight || node.measured?.height || 90,
+    width: domWidth || node.measured?.width || nodeData?.width || 260,
+    height: domHeight || node.measured?.height || nodeData?.height || 90,
   };
 }
 
@@ -136,6 +144,8 @@ export function AtollCanvas({
   const dragStartPos = useRef<{ x: number; y: number } | null>(null);
   const clusterNodes = useRef<Map<string, { x: number; y: number }>>(new Map());
   const initialDockedPartners = useRef<Set<string>>(new Set());
+  const nodeDimensionsRef = useRef<Map<string, { width: number; height: number }>>(new Map());
+  const isDraggingRef = useRef<boolean>(false);
 
   const [snapPreview, setSnapPreview] = useState<{
     x: number;
@@ -192,6 +202,9 @@ export function AtollCanvas({
     if (reactFlowInstance.current && prevKey !== null && isSubcanvasChanged) {
       viewportCache.current[prevKey] = reactFlowInstance.current.getViewport();
     }
+    if (isSubcanvasChanged) {
+      nodeDimensionsRef.current.clear();
+    }
     prevSubcanvasId.current = currentKey;
 
     const flowNodes: Node[] = Object.values(store.nodes)
@@ -202,6 +215,13 @@ export function AtollCanvas({
         data: { ...n },
         type: n.type || 'default',
       }));
+
+    const activeNodeIds = new Set(flowNodes.map((n) => n.id));
+    for (const cachedId of nodeDimensionsRef.current.keys()) {
+      if (!activeNodeIds.has(cachedId)) {
+        nodeDimensionsRef.current.delete(cachedId);
+      }
+    }
 
     const flowEdges: Edge[] = Object.values(store.edges)
       .filter((e) => (e.subcanvasId ?? null) === currentSubcanvasId)
@@ -247,9 +267,121 @@ export function AtollCanvas({
     };
   }, [store, setNodes, setEdges, prefersReducedMotion]);
 
+  // Reflow docked neighbor blocks fluidly whenever a block's rendered dimensions change
+  const handleNodesChange = useCallback(
+    (changes: NodeChange[]) => {
+      onNodesChange(changes);
+
+      const dimensionUpdates: Record<
+        string,
+        { width: number; height: number; prevWidth: number; prevHeight: number }
+      > = {};
+
+      for (const change of changes) {
+        if (change.type !== 'dimensions' || !change.dimensions) continue;
+        const nextW = Math.round(change.dimensions.width);
+        const nextH = Math.round(change.dimensions.height);
+        if (!Number.isFinite(nextW) || !Number.isFinite(nextH) || nextW <= 0 || nextH <= 0) {
+          continue;
+        }
+
+        const prev = nodeDimensionsRef.current.get(change.id);
+        nodeDimensionsRef.current.set(change.id, { width: nextW, height: nextH });
+
+        if (!prev) continue;
+        if (Math.abs(nextW - prev.width) < 2 && Math.abs(nextH - prev.height) < 2) continue;
+        if (isDraggingRef.current || getActiveResizingNodeId() === change.id) continue;
+
+        dimensionUpdates[change.id] = {
+          width: nextW,
+          height: nextH,
+          prevWidth: prev.width,
+          prevHeight: prev.height,
+        };
+      }
+
+      const changedIds = Object.keys(dimensionUpdates);
+      if (changedIds.length === 0) return;
+
+      const currentState = storeInstance.getState();
+      const activeSubId = currentState.currentSubcanvasId ?? null;
+      const activeNodes = Object.values(currentState.nodes).filter(
+        (n) => (n.subcanvasId ?? null) === activeSubId
+      );
+
+      const geometryUpdates: Record<
+        string,
+        Partial<Pick<AtollNode, 'x' | 'y' | 'width' | 'height'>>
+      > = {};
+
+      for (const changedId of changedIds) {
+        const target = currentState.nodes[changedId];
+        if (!target || (target.subcanvasId ?? null) !== activeSubId) continue;
+
+        const { width: nextW, height: nextH, prevWidth, prevHeight } = dimensionUpdates[changedId];
+        const prevRects: Record<string, Rect> = {};
+
+        for (const n of activeNodes) {
+          const pendingPatch = geometryUpdates[n.id];
+          const baseX = pendingPatch?.x ?? n.x;
+          const baseY = pendingPatch?.y ?? n.y;
+          if (n.id === changedId) {
+            prevRects[n.id] = { x: baseX, y: baseY, width: prevWidth, height: prevHeight };
+            continue;
+          }
+
+          let w = pendingPatch?.width ?? nodeDimensionsRef.current.get(n.id)?.width;
+          let h = pendingPatch?.height ?? nodeDimensionsRef.current.get(n.id)?.height;
+          if ((!w || !h) && typeof document !== 'undefined') {
+            const el = document.querySelector(`.react-flow__node[data-id="${n.id}"]`) as HTMLElement | null;
+            if (el) {
+              const card = (el.querySelector('.group') as HTMLElement | null) || el;
+              w = w || card.offsetWidth;
+              h = h || card.offsetHeight;
+            }
+          }
+          prevRects[n.id] = {
+            x: baseX,
+            y: baseY,
+            width: w || n.width || 260,
+            height: h || n.height || 90,
+          };
+        }
+
+        const moved = reflowDockedCluster(
+          changedId,
+          prevRects,
+          { x: prevRects[changedId].x, y: prevRects[changedId].y, width: nextW, height: nextH },
+          6
+        );
+
+        if (Object.keys(moved).length > 0) {
+          geometryUpdates[changedId] = {
+            ...geometryUpdates[changedId],
+            width: nextW,
+            height: nextH,
+          };
+          for (const [mId, pos] of Object.entries(moved)) {
+            geometryUpdates[mId] = {
+              ...geometryUpdates[mId],
+              x: pos.x,
+              y: pos.y,
+            };
+          }
+        }
+      }
+
+      if (Object.keys(geometryUpdates).length > 0) {
+        storeInstance.updateNodeGeometrySilently?.(geometryUpdates);
+      }
+    },
+    [onNodesChange, storeInstance]
+  );
+
   // Track cluster drag vs Alt modifier snap disconnect drag on start
   const onNodeDragStart = useCallback(
     (event: any, draggedNode: Node) => {
+      isDraggingRef.current = true;
       setContextMenu(null);
       const isModifierPressed = Boolean(event?.altKey);
       const shouldMoveCluster = !isModifierPressed;
@@ -488,6 +620,7 @@ export function AtollCanvas({
       dragStartPos.current = null;
       clusterNodes.current.clear();
       isClusterDrag.current = true;
+      isDraggingRef.current = false;
       defaultStorageManager.setDraggingNodes([]);
     },
     [snapPreview, store.nodes, store.edges, storeInstance]
@@ -647,7 +780,7 @@ export function AtollCanvas({
         edges={edges}
         connectionMode={ConnectionMode.Loose}
         nodeDragThreshold={4}
-        onNodesChange={onNodesChange}
+        onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeDragStart={onNodeDragStart}
         onNodeDrag={onNodeDrag}

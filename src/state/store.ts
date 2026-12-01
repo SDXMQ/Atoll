@@ -296,6 +296,58 @@ export class AtollStore {
   }
 
   /**
+   * Updates node geometry (`x`, `y`, `width`, `height`) immutably without pushing undo history.
+   * Used for layout reflows when DOM-measured dimensions change (image loads, auto-grow text).
+   */
+  updateNodeGeometrySilently(
+    updates: Record<string, Partial<Pick<AtollNode, 'x' | 'y' | 'width' | 'height'>>>
+  ): void {
+    const entries = Object.entries(updates);
+    if (entries.length === 0) return;
+
+    let changed = false;
+    const nextNodes = { ...this.state.nodes };
+
+    for (const [nodeId, patch] of entries) {
+      const existing = nextNodes[nodeId];
+      if (!existing) continue;
+
+      const nx =
+        typeof patch.x === 'number' && Number.isFinite(patch.x) ? patch.x : existing.x;
+      const ny =
+        typeof patch.y === 'number' && Number.isFinite(patch.y) ? patch.y : existing.y;
+      const nw =
+        typeof patch.width === 'number' && Number.isFinite(patch.width)
+          ? patch.width
+          : existing.width;
+      const nh =
+        typeof patch.height === 'number' && Number.isFinite(patch.height)
+          ? patch.height
+          : existing.height;
+
+      if (
+        Math.abs(nx - existing.x) > 0.01 ||
+        Math.abs(ny - existing.y) > 0.01 ||
+        Math.abs(nw - existing.width) > 0.01 ||
+        Math.abs(nh - existing.height) > 0.01
+      ) {
+        nextNodes[nodeId] = {
+          ...existing,
+          x: nx,
+          y: ny,
+          width: nw,
+          height: nh,
+        };
+        changed = true;
+      }
+    }
+
+    if (!changed) return;
+    this.state.nodes = nextNodes;
+    this.notify();
+  }
+
+  /**
    * Adds an edge with bidirectional field normalization (source/target <-> from/to).
    */
   addEdge(edge: AtollEdge): void {
